@@ -163,7 +163,8 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
         annotate(divergence, seed, run);
       }
       Object.assign(failure, { original: error });
-      failure.message += `\nReduced ${error.steps.length} actions to ${failure.steps.length}`;
+      if (failure.steps.length < error.steps.length)
+        failure.message += `\nReduced ${error.steps.length} actions to ${failure.steps.length}`;
       annotate(failure, seed, run);
     }
   }

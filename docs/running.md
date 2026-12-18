@@ -17,6 +17,13 @@ In code, `await check(scenario, { seed: 12, runs: 50, steps: 20 })` returns `{ s
 
 `explore` bundles the fixture with esbuild and runs [Bombadil](https://antithesishq.github.io/bombadil/) against a local file in Chrome. It defaults to 10 seconds, headless. Declared click actions use native, hit-tested browser input. The driver can scroll a target into view. Commands such as prop changes, request resolution and calls to `user.keyboard` run inside the page. A browser run reports how many native clicks it performed and warns about offered action names that it never exercised.
 
+Both runners accept repeated `--require-action` flags. A campaign that misses one of these actions exits 1, even if all the properties it checked passed. Set `--max-shrinks 0` to replay the original steps without trying shorter candidates. Fresh-process confirmation still runs.
+
+```sh
+pnpm bombadil check examples/models/cart.bombadil.ts --seed 12 \
+  --require-action remove --require-action updatePrice
+```
+
 ## Turn a finding into a regression
 
 Both commands accept `--out <directory>` and `--write-test <path.test.ts>`. For example, this deliberately failing model produces a Node test.

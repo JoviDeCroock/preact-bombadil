@@ -12,10 +12,27 @@ test('checks a healthy Signals model in Node with no DOM', t => {
     '--runs',
     '2',
     '--steps',
-    '30'
+    '30',
+    '--require-action',
+    'remove',
+    '--require-action',
+    'updatePrice'
   );
   assert.match(log, /Passed 2 runs and 60 actions with seed 12/);
   assert.equal(read('verification.json').status, 'passed');
+  assert.ok(!existsSync(regression));
+});
+
+test('requires named coverage and leaves evidence when a guard never opens', t => {
+  const { check, regression } = workspace(t);
+  const { read, log } = check(
+    1,
+    'examples/models/cart.bombadil.ts',
+    '--require-action',
+    'checkout'
+  );
+  assert.match(log, /Required actions did not run: checkout/);
+  assert.ok(read('verification.json').hits.add > 0);
   assert.ok(!existsSync(regression));
 });
 

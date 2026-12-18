@@ -12,12 +12,14 @@ const help = `Usage:
   preact-bombadil check <scenario.ts> [--seed 42] [--runs 25] [--steps 30] [--dom]
 
 Both modes support --out <artifact-directory> and --write-test <path.test.ts>.
+Use --require-action <name> repeatedly to require key interactions for a pass.
+Use --max-shrinks <count> to limit reduction attempts (default 200, 0 to skip).
 By default, verified failures produce a regression.ts preview in the run directory.
 Exit codes: 0 passed, 1 setup or execution error, 2 property violated.`;
 
 function numeric(input: string | undefined) {
   if (input === undefined) return;
-  if (!/^\d+$/.test(input))
+  if (!/^\d+$/.test(input) || !Number.isSafeInteger(Number(input)))
     throw new Error('Expected a nonnegative integer, received ' + input);
   return Number(input);
 }
@@ -56,6 +58,8 @@ async function main() {
       'time-limit': { type: 'string' },
       out: { type: 'string', default: '.bombadil' },
       'write-test': { type: 'string' },
+      'max-shrinks': { type: 'string' },
+      'require-action': { type: 'string', multiple: true },
       headed: { type: 'boolean' },
       dom: { type: 'boolean' },
       seed: { type: 'string' },
@@ -75,6 +79,14 @@ async function main() {
     if (incompatible.includes(key))
       throw new Error(`--${key} is not available for ${command}.`);
   }
+  const maxShrinks = numeric(values['max-shrinks']);
+  function requireCoverage(hits: Record<string, number>) {
+    const missed = values['require-action']?.filter(
+      name => !Object.hasOwn(hits, name) || !hits[name]
+    );
+    if (missed?.length)
+      throw new Error('Required actions did not run: ' + missed.join(', '));
+  }
   await mkdir(values.out, { recursive: true });
   const dir = await mkdtemp(join(values.out, 'run-'));
   let task: Task;
@@ -84,9 +96,12 @@ async function main() {
       timeLimit: values['time-limit'] ?? '10s',
       headed: !!values.headed
     });
-    if (!report.failure) return console.log('No property violations found.');
+    if (!report.failure) {
+      requireCoverage(report.hits);
+      return console.log('No property violations found.');
+    }
     environment = report.environment;
-    task = { kind: 'verify', failure: report.failure };
+    task = { kind: 'verify', failure: report.failure, maxShrinks };
     console.log(
       `Checking "${report.failure.property}" in Vitest and minimizing the trace…`
     );
@@ -95,6 +110,7 @@ async function main() {
     task = {
       kind: 'check',
       options: {
+        maxShrinks,
         seed: numeric(values.seed),
         runs: numeric(values.runs),
         steps: numeric(values.steps)
@@ -104,8 +120,7 @@ async function main() {
   }
   const verdict = await runVitest(dir, file, environment, task);
   if (verdict.status === 'passed') {
-    if (!verdict.actions)
-      throw new Error('No action completed. Check the scenario guards.');
+    requireCoverage(verdict.hits);
     return console.log(
       `Passed ${verdict.runs} runs and ${verdict.actions} actions with seed ${verdict.seed}.`
     );
@@ -139,7 +154,7 @@ async function main() {
     console.log('Keeping all original steps.');
     if (verdict.seed !== undefined)
       console.log(`Seed ${verdict.seed}, run ${verdict.run}`);
-  } else if (original && browser) {
+  } else if (original && browser && failure.steps.length < original.steps.length) {
     console.log(`Reduced ${original.steps.length} actions to ${failure.steps.length}.`);
   }
   console.error(failure.message);

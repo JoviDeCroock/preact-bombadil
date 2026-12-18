@@ -25,7 +25,8 @@ function evidence({ seed, run, original }: Violation | Unconfirmed): Evidence {
 }
 
 export type Task =
-  | { kind: 'verify' | 'replay'; failure: Failure }
+  | { kind: 'verify'; failure: Failure; maxShrinks?: number }
+  | { kind: 'replay'; failure: Failure }
   | { kind: 'check'; options: CheckOptions };
 export type Verdict =
   | ({ status: 'passed' } & Awaited<ReturnType<typeof check>>)
@@ -52,7 +53,13 @@ export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict>
       failure = await confirm(scenario, property, steps, kind);
     } else {
       const { property, steps } = task.failure;
-      failure = await minimize(scenario, property, steps, undefined, task.failure.kind);
+      failure = await minimize(
+        scenario,
+        property,
+        steps,
+        task.maxShrinks,
+        task.failure.kind
+      );
     }
     return { status: 'failed', failure: describe(failure), ...evidence(failure) };
   } catch (error) {
