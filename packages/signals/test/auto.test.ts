@@ -1,0 +1,102 @@
+import { expect, it, vi } from 'vitest';
+import { computed, createModel, signal } from '@preact/signals-core';
+import { autoModel, check } from '@preact-bombadil/signals';
+
+const Counter = createModel(() => {
+  const count = signal(0);
+  return {
+    count,
+    increment() {
+      count.value++;
+    },
+    set(value: number, tag: string) {
+      count.value = tag === 'reset' ? 0 : value;
+    },
+    fail() {
+      throw new Error('excluded');
+    }
+  };
+});
+it('discovers wrapped commands, checks guards on every step and replays argument tuples', async () => {
+  const scenario = autoModel({
+    create: () => new Counter(),
+    inputs: {
+      set: [
+        [3, 'three'],
+        [4, 'four']
+      ],
+      fail: false
+    },
+    when: { increment: m => m.count.value === 0 },
+    properties: { small: m => m.count.value < 4 }
+  });
+  const session = await scenario.open();
+  try {
+    expect(session.offers().map(o => o.step)).toEqual([
+      'increment',
+      ['set', [3, 'three']],
+      ['set', [4, 'four']]
+    ]);
+    await session.step('increment');
+    expect(session.offers()).toHaveLength(2);
+  } finally {
+    await session.dispose();
+  }
+  await expect(check(scenario, { seed: 12 })).rejects.toMatchObject({
+    property: 'small',
+    steps: [['set', [4, 'four']]]
+  });
+});
+it('reports the path to an invalid derived value and disposes each fresh model', async () => {
+  const dispose = vi.fn();
+  const create = () => {
+    const n = signal(1);
+    return {
+      n,
+      stats: { ratio: computed(() => ({ value: 1 / n.value })) },
+      decrement() {
+        this.n.value--;
+      },
+      [Symbol.dispose]: dispose
+    };
+  };
+  const scenario = autoModel({ create });
+  await expect(scenario.replay(['decrement'])).rejects.toThrow(
+    'model.stats.ratio.value is Infinity'
+  );
+  await scenario.replay([]);
+  expect(dispose).toHaveBeenCalledTimes(2);
+});
+it('checks unread computed signals, skips getters and handles cycles', async () => {
+  const n = signal(0);
+  const model = {
+    get bad() {
+      throw Error('getter');
+    },
+    cycle: {} as object,
+    stats: computed(() => {
+      if (n.value) throw Error('invalid');
+      return NaN;
+    }),
+    change() {
+      n.value++;
+    }
+  };
+  model.cycle = model;
+  await expect(
+    autoModel({ create: () => model, allowNonFinite: true }).replay(['change'])
+  ).rejects.toThrow('Reading model.stats failed: Error: invalid');
+});
+it('rejects typos and omitted required arguments in untyped inputs', async () => {
+  const create = () => ({ n: signal(0), update(_n: number) {} });
+  // @ts-expect-error a required argument needs a domain, even on a wrapped model
+  autoModel({ create: () => new Counter() });
+  // @ts-expect-error incorrect tuple
+  autoModel({ create, inputs: { update: [['1']] } });
+  // @ts-expect-error simulate a JS caller
+  await expect(autoModel({ create }).replay(['update'])).rejects.toThrow('inputs.update');
+  await expect(
+    // @ts-expect-error typo
+    autoModel({ create, inputs: { updat: false } }).replay(['update'])
+  ).rejects.toThrow('Unknown model method');
+});

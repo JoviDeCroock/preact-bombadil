@@ -4,11 +4,14 @@ import {
   defineScenario,
   type Awaitable,
   type ActionMap,
+  type Definition,
   type StepsFor,
   type Rules,
   type Scenario,
   type Scope
 } from '@preact-bombadil/core';
+
+export { autoModel, type AutoModelOptions } from './auto.js';
 
 export {
   check,
@@ -44,8 +47,10 @@ export function defineModel<T extends object, A extends ActionMap = ActionMap>({
   create,
   settle,
   ...rules
-}: ModelDefinition<T, A>): Scenario<StepsFor<A>> {
-  return defineScenario<T, A>({
+}: ModelDefinition<T, A>): Scenario<StepsFor<A>> & {
+  readonly definition: Definition<T, A>;
+} {
+  const definition: Definition<T, A> = {
     ...rules,
     async settle(model) {
       await settle?.(model);
@@ -54,7 +59,8 @@ export function defineModel<T extends object, A extends ActionMap = ActionMap>({
     async setup(scope) {
       return ownModel(scope, await create(scope));
     }
-  });
+  };
+  return Object.assign(defineScenario(definition), { definition });
 }
 
 export type Snapshot<T> =
