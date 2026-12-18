@@ -22,3 +22,4 @@ export {
 export { Violation, ScenarioError, InvalidStep } from './errors.js';
 export * from './check.js';
 export { requests } from './requests.js';
+export { afterMicrotasks } from './settle.js';

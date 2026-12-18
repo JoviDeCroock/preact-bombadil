@@ -51,7 +51,9 @@ The runner calls `actions(context)` when choosing and replaying steps. Keep this
 | `click(element)`, `clickEach(ids, find)` | Declare browser targets. Hidden, inert, detached and natively disabled controls are skipped |
 | `user`                                   | Testing Library user-event session for commands such as `() => user.keyboard('{Escape}')`   |
 
-The runner wraps interactions in Preact's `act`. Avoid concurrent interactions in one document. Use `settle` for additional work that has a definite completion signal. It runs after setup and each action, before properties. If progress needs a later action, keep that work pending instead of awaiting it in `settle`.
+The runner wraps interactions in Preact's `act`. Component and model checks let queued promise continuations run before testing the result. During an interaction, the component adapter listens for uncaught errors and promise rejections in the browser or jsdom worker. Run one component scenario at a time in each worker.
+
+Use `settle` for additional work that has a definite completion signal. It runs after setup and each action, before properties. The runner cannot infer when arbitrary timers, network activity or background work are done. If progress needs a later action, keep that work pending instead of awaiting it in `settle`.
 
 Use `callback<[number]>()` as a prop to record calls for a property. A handler such as `callback((n: number) => n * 2)` also returns its result to the component. Inspect `.calls` or reset with `.clear()`. Instantiate the recorder inside the props factory.
 

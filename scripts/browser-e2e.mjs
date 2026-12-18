@@ -154,3 +154,25 @@ test('rejects native form submissions that reload the page', t => {
   assert.match(log, /reloaded the page/);
   assert.ok(!existsSync(regression));
 });
+
+test('attributes rejected async handlers to the original trusted click', t => {
+  const { scenario, regression, explore } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      render: () => <button onClick={async () => {
+        for(let i=0;i<20;i++) await Promise.resolve();
+        throw Error('upload failed');
+      }}>Upload</button>,
+      actions: ({screen,click}) => ({upload:click(screen.getByRole('button'))}),
+      properties: {visible: ({root}) => root.textContent==='Upload'}
+    });
+  `
+  );
+  const { read } = explore();
+  assert.equal(read('report.json').failure.property, 'noActionErrors');
+  assert.deepEqual(read('confirmation/verification.json').failure.steps, ['upload']);
+  assert.match(run(1, vitest, 'run', regression), /upload failed/);
+});

@@ -1,5 +1,6 @@
 import { options } from 'preact';
 import { act } from 'preact/test-utils';
+import { afterMicrotasks } from '@preact-bombadil/core';
 
 // act() installs global schedulers and treats overlapping calls as nested.
 // An independent interaction must never be verified before someone else's flush.
@@ -30,7 +31,27 @@ export async function interaction(run: () => Promise<void>) {
     event.preventDefault();
     errors.push(event.error ?? new Error(event.message));
   }
+  function onRejection(event: PromiseRejectionEvent) {
+    event.preventDefault();
+    errors.push(event.reason);
+  }
+  // jsdom dispatches uncaught handler exceptions on window, but unhandled
+  // rejections go to the Node process that owns the test environment.
+  const host = (
+    globalThis as {
+      process?: {
+        versions?: { node?: string };
+        on(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
+        off(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
+      };
+    }
+  ).process;
+  const collect = (reason: unknown) => {
+    errors.push(reason);
+  };
   window.addEventListener('error', onError, true);
+  window.addEventListener('unhandledrejection', onRejection, true);
+  if (host?.versions?.node) host.on('unhandledRejection', collect);
   try {
     await act(async () => {
       if (options.debounceRendering)
@@ -38,10 +59,13 @@ export async function interaction(run: () => Promise<void>) {
       if (options.requestAnimationFrame)
         options.requestAnimationFrame = guard(options.requestAnimationFrame);
       await run();
+      await afterMicrotasks();
     });
     if (errors.length) throw errors[0];
   } finally {
     window.removeEventListener('error', onError, true);
+    window.removeEventListener('unhandledrejection', onRejection, true);
+    if (host?.versions?.node) host.off('unhandledRejection', collect);
     acting = false;
   }
 }

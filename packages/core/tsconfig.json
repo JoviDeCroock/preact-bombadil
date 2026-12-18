@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "dist", "types": [] },
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": [],
+    "lib": ["ES2023", "ESNext.Disposable", "WebWorker"]
+  },
   "include": ["src"]
 }

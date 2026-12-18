@@ -194,3 +194,23 @@ it('preserves shape and nonreactive fields in nested snapshots', () => {
     rows: [{ count: 3 }, { count: 5 }]
   });
 });
+
+it('waits for a long promise chain triggered by an action before checking its state', async () => {
+  const model = defineModel({
+    create() {
+      const value = signal('idle');
+      const api = requests<string, string>();
+      api.send('active').then(async response => {
+        for (let i = 0; i < 30; i++) await Promise.resolve();
+        value.value = response;
+      });
+      return { value, api };
+    },
+    actions: ({ api }) => ({ respond: () => api.resolve(1, 'stale') }),
+    properties: { current: ({ value }) => value.value !== 'stale' }
+  });
+  await expect(model.replay(['respond'])).rejects.toMatchObject({
+    property: 'current',
+    steps: ['respond']
+  });
+});

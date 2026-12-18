@@ -1,5 +1,6 @@
 import { effect, untracked, type ReadonlySignal } from '@preact/signals-core';
 import {
+  afterMicrotasks,
   defineScenario,
   type Awaitable,
   type ActionMap,
@@ -41,10 +42,15 @@ export function ownModel<T extends object>(scope: Scope, model: T): T {
 /** Each attempt owns its model, including effects captured by createModel. */
 export function defineModel<T extends object, A extends ActionMap = ActionMap>({
   create,
+  settle,
   ...rules
 }: ModelDefinition<T, A>): Scenario<StepsFor<A>> {
   return defineScenario<T, A>({
     ...rules,
+    async settle(model) {
+      await settle?.(model);
+      await afterMicrotasks();
+    },
     async setup(scope) {
       return ownModel(scope, await create(scope));
     }

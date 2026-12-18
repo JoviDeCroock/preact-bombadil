@@ -65,12 +65,12 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
     ...rules,
     environment: 'jsdom',
     perform: interaction,
-    settle:
-      settle &&
-      (fixture =>
-        interaction(async () => {
-          await settle(fixture);
-        })),
+    // Effects can start new promise chains when act flushes a render, including
+    // the very first mount. Flush their updates before reading any property.
+    settle: fixture =>
+      interaction(async () => {
+        await settle?.(fixture);
+      }),
     async setup(scope) {
       let props = initialProps ? initialProps(scope) : ({} as P);
       const root = document.createElement('div');

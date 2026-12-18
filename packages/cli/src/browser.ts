@@ -127,7 +127,11 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
       if (!event.defaultPrevented) fail(event.error ?? event.message);
     }, 0);
   });
-  window.addEventListener('unhandledrejection', event => fail(event.reason));
+  window.addEventListener('unhandledrejection', event => {
+    setTimeout(() => {
+      if (!event.defaultPrevented) fail(event.reason);
+    }, 0);
+  });
   window.addEventListener(
     'click',
     event => {
