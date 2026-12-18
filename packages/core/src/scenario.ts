@@ -25,6 +25,8 @@ export interface Rules<T> {
 export interface Definition<T> extends Rules<T> {
   setup: (scope: Scope) => Awaitable<T>;
   environment?: 'node' | 'jsdom';
+  /** Adapter boundary for frameworks that batch effects during interactions. */
+  perform?: (run: () => Promise<void>) => Promise<void>;
 }
 
 export class Violation extends Error {
@@ -64,7 +66,7 @@ export interface Scenario {
 }
 
 export function defineScenario<T>(definition: Definition<T>): Scenario {
-  const { setup, actions, settle } = definition;
+  const { setup, actions, settle, perform = run => run() } = definition;
   const checks = Object.entries(definition.properties);
   if (!checks.length) throw new Error('Provide at least one property');
   const properties = checks.map(([name]) => name);
@@ -133,8 +135,10 @@ export function defineScenario<T>(definition: Definition<T>): Scenario {
           busy = true;
           steps.push(step);
           try {
-            if (native) await native.complete;
-            else await choice.run();
+            await perform(async () => {
+              if (native) await native.complete;
+              else await choice.run();
+            });
             await verify();
           } finally {
             busy = false;

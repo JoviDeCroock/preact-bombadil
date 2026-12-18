@@ -1,0 +1,32 @@
+{
+  "name": "preact-bombadil",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Property tests for Preact components",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@preact-bombadil/core": "workspace:*",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/user-event": "^14.6.1"
+  },
+  "peerDependencies": {
+    "preact": "^10.25.0 || ^11.0.0"
+  },
+  "devDependencies": {
+    "@preact/signals": "^2.12.0",
+    "@preact-bombadil/signals": "workspace:*",
+    "preact": "^11.3.0"
+  }
+}
