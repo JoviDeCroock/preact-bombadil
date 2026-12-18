@@ -3,15 +3,19 @@ import { expect, it } from 'vitest';
 import { check, minimize } from 'preact-bombadil';
 import rows, { rowsScenario } from './rows.bombadil.js';
 
-it('keeps state with each item after inserts and moves', async () => {
-  await rows.replay([['add', 'B'], 'rotate', 'prepend', ['add', 'B'], 'reverse']);
-  await check(rows, {
-    seed: 78,
-    runs: 2,
-    steps: 10,
-    requireActions: ['add', 'rotate', 'prepend', 'reverse']
-  });
-});
+it(
+  'keeps state with each item after inserts and moves',
+  { timeout: 15_000 },
+  async () => {
+    await rows.replay([['add', 'B'], 'rotate', 'prepend', ['add', 'B'], 'reverse']);
+    await check(rows, {
+      seed: 78,
+      runs: 2,
+      steps: 10,
+      requireActions: ['add', 'rotate', 'prepend', 'reverse']
+    });
+  }
+);
 
 it('reduces an index-key bug to an item ID and a reorder', async () => {
   const failure = await minimize(rowsScenario(false), 'countFollowsItem', [

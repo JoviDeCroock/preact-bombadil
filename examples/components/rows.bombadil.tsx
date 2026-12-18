@@ -29,7 +29,7 @@ export function rowsScenario(stableKeys: boolean) {
       </ul>
     ),
     actions: ({ props: { ids }, clickEach, screen, setProps }) => ({
-      add: clickEach(ids, id => screen.getByRole('button', { name: `Add to ${id}` })),
+      add: clickEach(ids, id => screen.getByLabelText(`Add to ${id}`)),
       reverse: () => setProps({ ids: ids.slice().reverse() }),
       rotate: () => setProps({ ids: [...ids.slice(1), ids[0]!] }),
       prepend: !ids.includes('D') && (() => setProps({ ids: ['D', ...ids] }))
@@ -38,7 +38,7 @@ export function rowsScenario(stableKeys: boolean) {
       countFollowsItem({ props: { ids, onAdd }, screen }) {
         for (const id of ids) {
           const expected = onAdd.calls.filter(([added]) => added === id).length;
-          const shown = screen.getByRole('button', { name: `Add to ${id}` }).textContent;
+          const shown = screen.getByLabelText(`Add to ${id}`).textContent;
           if (shown !== String(expected))
             return `Row ${id} shows ${shown} after ${expected} additions`;
         }
