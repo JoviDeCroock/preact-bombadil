@@ -100,10 +100,12 @@ export function defineModelView<M extends object>(
   if ('matchesFreshRender' in properties)
     throw new Error('matchesFreshRender is provided automatically');
   if (controls) {
-    if ('matchesModelCommand' in properties || 'controlsMatchModel' in properties)
-      throw new Error(
-        'matchesModelCommand and controlsMatchModel are provided automatically'
-      );
+    for (const name of [
+      'matchesModelCommand',
+      'controlsMatchModel',
+      'observationsArePure'
+    ])
+      if (name in properties) throw new Error(name + ' is provided automatically');
     properties.matchesModelCommand = ctx => ctx.props.paired!.compare();
     properties.controlsMatchModel = ctx => ctx.props.paired!.connect(ctx);
   }
@@ -124,6 +126,8 @@ export function defineModelView<M extends object>(
       await act(() => render(null, fresh));
     }
   };
+  // Run after the reference tree's cleanup, including on the last transition.
+  if (controls) properties.observationsArePure = ctx => ctx.props.paired!.unchanged();
   return defineComponent<Props>({
     props: async scope => {
       const model = await definition.setup(scope);

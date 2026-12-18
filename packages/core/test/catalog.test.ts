@@ -73,3 +73,15 @@ it('rejects divergent prefixes and missing or lossy observations', async () => {
     'nondeterminism'
   );
 });
+
+it('rejects guards that change state while listing the edges of a graph', async () => {
+  const scenario = defineScenario({
+    setup: () => ({ n: 0 }),
+    actions: m => ({ run: ++m.n > 0 && (() => {}) }),
+    observe: m => m.n,
+    properties: { ok: () => true }
+  });
+  await expect(catalog(scenario)).rejects.toThrow(
+    'Observation changed while listing actions'
+  );
+});

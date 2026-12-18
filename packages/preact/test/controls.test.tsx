@@ -165,3 +165,35 @@ it('checks control keys and tuple signatures at compile time', () => {
     defineModelView(model, { render: panel, controls: { set: 'Max' } });
   }
 });
+
+it('reports impure guards and properties before exploring a corrupted model', async () => {
+  const impure = autoModel({
+    create,
+    inputs: { set: false },
+    when: {
+      add: m => {
+        m.n.value++;
+        return true;
+      }
+    }
+  });
+  const guard = defineModelView(impure, { render: panel, controls: { add: 'Add' } });
+  await expect(guard.replay([])).rejects.toMatchObject({
+    property: 'observationsArePure',
+    message: expect.stringContaining('reference model')
+  });
+  const property = defineModelView(model, {
+    render: () => <button>Add</button>,
+    controls: { add: 'Add' },
+    properties: {
+      bad: ({ model }) => {
+        model.add();
+        return true;
+      }
+    }
+  });
+  await expect(property.replay([])).rejects.toMatchObject({
+    property: 'observationsArePure',
+    message: expect.stringContaining('mounted model')
+  });
+});

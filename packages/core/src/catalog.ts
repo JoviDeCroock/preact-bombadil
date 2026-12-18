@@ -24,6 +24,14 @@ function read<S extends Step>(session: Session, steps: readonly S[]): CatalogSta
   if (!session.observe) throw new Error('Provide observe to catalogue this scenario');
   const snapshot = session.observe();
   const enabled = session.offers().map(o => o.step as S);
+  if (JSON.stringify(snapshot) !== JSON.stringify(session.observe()))
+    throw new ScenarioError(
+      'Enumerating catalog actions',
+      steps,
+      new Error(
+        'Observation changed while listing actions. Check guards, input generators and observe for side effects.'
+      )
+    );
   return { snapshot, steps, enabled };
 }
 

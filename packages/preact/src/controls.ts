@@ -88,6 +88,13 @@ export function pair<M extends object>(
         actual === expected || 'UI model: ' + actual + ' · Expected model: ' + expected
       );
     },
+    unchanged() {
+      if (state(definition, reference) !== expected)
+        return 'Listing commands changed the reference model. Check guards and input generators.';
+      if (state(definition, model) !== actual)
+        return 'Checking the view changed the mounted model. Check properties, selectors and the reference render.';
+      return true;
+    },
     connect({ screen, click }: Pick<Fixture<{}>, 'screen' | 'click'>) {
       actions = Object.create(null);
       commands = new Map(
