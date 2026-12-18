@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Check Preact views'
+  short_description: 'Catch stale Preact views and missing subscriptions'
+  default_prompt: 'Use $preact-bombadil-views to test this Preact component for stale output.'
