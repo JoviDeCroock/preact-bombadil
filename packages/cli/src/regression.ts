@@ -1,4 +1,4 @@
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import type { Task, Verdict } from './worker.js';
 import { runLogged } from './process.js';
@@ -81,6 +81,25 @@ test('explore and verify scenario', {timeout: 0}, async () => {
   }
 }
 
+/** Follow the consumer's style when Prettier is already available in the project. */
+async function formatRegression(file: string, test: string, source: string) {
+  let path: string;
+  try {
+    path = createRequire(resolve(file)).resolve('prettier');
+  } catch {
+    return source;
+  }
+  try {
+    const { default: prettier } = await import(pathToFileURL(path).href);
+    const filepath = resolve(test);
+    const config = await prettier.resolveConfig(filepath);
+    return await prettier.format(source, { ...config, filepath });
+  } catch (error) {
+    console.warn('Could not format the regression, keeping plain source.', String(error));
+    return source;
+  }
+}
+
 export async function writeRegression(
   file: string,
   test: string,
@@ -88,7 +107,6 @@ export async function writeRegression(
   failure: Failure
 ) {
   await mkdir(dirname(test), { recursive: true });
-  await writeFile(test, regressionSource(file, test, environment, failure), {
-    flag: 'wx'
-  });
+  const source = regressionSource(file, test, environment, failure);
+  await writeFile(test, await formatRegression(file, test, source), { flag: 'wx' });
 }

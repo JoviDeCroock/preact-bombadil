@@ -39,7 +39,7 @@ pnpm exec vitest run examples/models/cart-bug.test.ts
 3. The CLI repeats the candidate in a fresh Vitest process. For a browser finding, it also drives those steps again in a fresh Chrome session. If the shorter trace diverges, it tries the original steps from the seeded run or browser.
 4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. Renaming or removing the original property makes the test fail explicitly. If a fix disables or removes a control, the recorded interaction can become impossible. Replay raises `InvalidStep` in that case. Replace the impossible step with a check that the control is disabled or absent.
 
-By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. If that path exists the CLI keeps the file intact and writes a preview instead. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
+By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. The CLI uses your project's Prettier configuration when available. If that path exists the CLI keeps the file intact and writes a preview instead. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
 
 | Exit code | Meaning                                                                               |
 | --------- | ------------------------------------------------------------------------------------- |

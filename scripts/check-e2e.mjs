@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { check as formatted, resolveConfig } from 'prettier';
 import { run, vitest, workspace } from './cli-fixture.mjs';
 
 test('checks a healthy Signals model in Node with no DOM', t => {
@@ -36,7 +37,7 @@ test('requires named coverage and leaves evidence when a guard never opens', t =
   assert.ok(!existsSync(regression));
 });
 
-test('writes a red model test and keeps existing files intact on a repeat run', t => {
+test('writes a red model test and keeps existing files intact on a repeat run', async t => {
   const { check, regression } = workspace(t);
   const file = 'examples/models/cart-bug.bombadil.ts';
   const { read } = check(2, file);
@@ -47,6 +48,12 @@ test('writes a red model test and keeps existing files intact on a repeat run', 
   const failure = read('confirmation/verification.json').failure;
   assert.equal(failure.property, 'totalMatches');
   assert.deepEqual(failure.steps, [['updatePrice', 125]]);
+  assert.ok(
+    await formatted(readFileSync(regression, 'utf8'), {
+      ...(await resolveConfig(regression)),
+      filepath: regression
+    })
+  );
   assert.match(run(1, vitest, 'run', regression), /Property "totalMatches" failed/);
   writeFileSync(regression, '// keep me');
   const { log, artifacts } = check(2, file);
