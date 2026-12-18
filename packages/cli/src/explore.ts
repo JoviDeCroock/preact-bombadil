@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { runLogged } from './process.js';
+import { runLogged, detached, completion } from './process.js';
 import { build } from 'esbuild';
 import type { Step } from '@preact-bombadil/core';
 import type { Report } from './protocol.js';
@@ -88,12 +88,10 @@ export function readReport(line: string, previous?: Report): Report | undefined 
 
 async function traceReport(trace: string) {
   const child = spawn(process.execPath, [bombadil(), 'trace', '--json', trace], {
+    detached,
     stdio: ['ignore', 'pipe', 'inherit']
   });
-  const done = new Promise<number | null>((resolve, reject) => {
-    child.once('error', reject);
-    child.once('close', resolve);
-  });
+  const done = completion(child);
   let report: Report | undefined;
   for await (const line of createInterface({ input: child.stdout })) {
     // A navigation can replace the fixture with a page that has no bridge.

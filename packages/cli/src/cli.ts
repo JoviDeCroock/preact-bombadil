@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { handleInterrupts } from './process.js';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runVitest, writeRegression } from './regression.js';
@@ -104,6 +105,12 @@ async function main() {
   }
   await mkdir(values.out, { recursive: true });
   const dir = await mkdtemp(join(values.out, 'run-'));
+  const ignored = basename(values.out) === '.bombadil' ? values.out : dir;
+  try {
+    await writeFile(join(ignored, '.gitignore'), '*\n', { flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
   let task: Task;
   let environment: Scenario['environment'];
   if (command === 'explore') {
@@ -220,7 +227,8 @@ async function main() {
   }
   console.log(`Wrote ${test}`);
 }
+handleInterrupts();
 main().catch(error => {
   console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
+  if (process.exitCode !== 130 && process.exitCode !== 143) process.exitCode = 1;
 });

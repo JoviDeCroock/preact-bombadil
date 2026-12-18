@@ -241,3 +241,70 @@ test('catalog can turn a disconnected control into a one-click regression', t =>
   assert.deepEqual(failure.steps, ['add']);
   assert.match(run(1, vitest, 'run', regression), /UI model: .*0.*Expected model: .*1/);
 });
+
+test(
+  'interrupting a restricted Vitest project removes the trigger and stops its worker',
+  { skip: process.platform === 'win32', timeout: 60000 },
+  async t => {
+    const { spawn } = await import('node:child_process');
+    const { once } = await import('node:events');
+    const { dirname, resolve, basename } = await import('node:path');
+    const { setTimeout: delay } = await import('node:timers/promises');
+    const { readdirSync } = await import('node:fs');
+    const { scenario } = workspace(t, 'ts');
+    const cwd = dirname(scenario);
+    const marker = join(cwd, 'worker.pid');
+    writeFileSync(
+      join(cwd, 'vitest.config.ts'),
+      "export default {test:{include:['*.test.ts']}}"
+    );
+    writeFileSync(
+      scenario,
+      `
+    import {defineModel} from '@preact-bombadil/signals';
+    import {writeFileSync} from 'node:fs';
+    export default defineModel({
+      create:()=>({}),actionTimeoutMs:60000,
+      actions:()=>({wait:()=>{writeFileSync('worker.pid',String(process.pid));return new Promise(()=>{})}}),
+      properties:{ok:()=>true}
+    })
+  `
+    );
+    const cli = spawn(
+      process.execPath,
+      [resolve('packages/cli/bin/preact-bombadil.mjs'), 'check', basename(scenario)],
+      { cwd }
+    );
+    let log = '';
+    cli.stderr.on('data', chunk => {
+      log += chunk;
+    });
+    const done = once(cli, 'close');
+    t.after(() => {
+      if (cli.exitCode === null) cli.kill('SIGTERM');
+    });
+    for (let i = 0; i < 800 && !existsSync(marker) && cli.exitCode === null; i++)
+      await delay(50);
+    assert.ok(existsSync(marker), log);
+    const pid = Number(readFileSync(marker, 'utf8'));
+    const entry = readdirSync(cwd).find(f => /^pb-.*\.test\.ts$/.test(f));
+    assert.ok(entry);
+    const orphan = readFileSync(join(cwd, entry), 'utf8');
+    cli.kill('SIGINT');
+    assert.equal((await done)[0], 130, log);
+    assert.ok(!existsSync(join(cwd, entry)));
+    assert.ok(existsSync(join(cwd, '.bombadil', '.gitignore')));
+    for (let i = 0; i < 100; i++) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        break;
+      }
+      await delay(30);
+    }
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    // Even a hard kill leaves an inert entry with no app imports.
+    writeFileSync(join(cwd, entry), orphan);
+    assert.match(run(0, vitest, 'run', join(cwd, entry)), /skipped/);
+  }
+);

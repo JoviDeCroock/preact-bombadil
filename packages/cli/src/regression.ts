@@ -49,35 +49,64 @@ test(${JSON.stringify(name + ' · ' + property)}, async () => {
 `;
 }
 
-/** Run a temporary test next to the scenario, including when artifacts live outside the project. */
+// Keep the scenario and worker imports out of the test tree. Even after an
+// uncatchable kill, discovery by an ordinary Vitest run only registers a skip.
 export async function runVitest(
   dir: string,
   file: string,
   environment: Report['environment'],
   task: Task
 ): Promise<Verdict> {
-  const probe = join(dirname(file), `pb-${randomUUID()}.test.ts`);
+  const id = randomUUID();
   const result = resolve(dir, 'verification.json');
+  const harness = resolve(dir, 'harness.ts');
   const worker = fileURLToPath(new URL('./worker.js', import.meta.url));
-  const source = `// @vitest-environment ${environment}
-import { test } from 'vitest';
-import { writeFileSync } from 'node:fs';
-import { evaluate } from ${specifier(probe, worker)};
-import scenario from ${specifier(probe, task.kind === 'replay' ? scenarioModule(file) : file)};
-
-// The runner budgets exploration by actions and reduction attempts.
-test('explore and verify scenario', {timeout: 0}, async () => {
+  const module = task.kind === 'replay' ? scenarioModule(file) : file;
+  const source = `import { writeFileSync } from 'node:fs';
+import { evaluate } from ${specifier(harness, worker)};
+import scenario from ${specifier(harness, module)};
+export async function run() {
   const verdict=await evaluate(scenario, JSON.parse(${JSON.stringify(JSON.stringify(task))}));
   writeFileSync(${JSON.stringify(result)}, JSON.stringify(verdict,null,2)+'\\n');
+}
+`;
+  const trigger = `// @vitest-environment ${environment}
+import { test } from 'vitest';
+test.skipIf(process.env.PREACT_BOMBADIL_ID !== '${id}')('explore and verify scenario', {timeout: 0}, async () => {
+  const module = await import(/* @vite-ignore */ process.env.PREACT_BOMBADIL_HARNESS!);
+  await module.run();
 });
 `;
-  await writeFile(probe, source, { flag: 'wx' });
+  const bin = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
+  async function attempt(folder: string, log: string) {
+    const probe = resolve(folder, 'pb-' + id + '.test.ts');
+    await writeFile(probe, trigger, { flag: 'wx' });
+    try {
+      await runLogged([bin, 'run', probe], join(dir, log), [0], {
+        ...process.env,
+        PREACT_BOMBADIL_ID: id,
+        PREACT_BOMBADIL_HARNESS: harness
+      });
+      return JSON.parse(await readFile(result, 'utf8'));
+    } finally {
+      await unlink(probe);
+    }
+  }
+  await writeFile(harness, source, { flag: 'wx' });
   try {
-    const bin = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
-    await runLogged([bin, 'run', probe], join(dir, 'vitest.log'));
-    return JSON.parse(await readFile(result, 'utf8'));
+    // A project may restrict its include glob to test/** or place --out
+    // outside the project. Only retry discovery, never a failed scenario.
+    if (!relative(process.cwd(), harness).startsWith('..')) {
+      try {
+        return await attempt(dir, 'vitest.log');
+      } catch (error) {
+        if (!(error instanceof Error && /No test files found/.test(error.message)))
+          throw error;
+      }
+    }
+    return await attempt(dirname(file), 'vitest-project.log');
   } finally {
-    await unlink(probe);
+    await unlink(harness);
   }
 }
 
