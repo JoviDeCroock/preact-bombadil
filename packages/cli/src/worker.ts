@@ -1,5 +1,7 @@
 import {
   check,
+  catalog,
+  type CatalogOptions,
   confirm,
   minimize,
   Unconfirmed,
@@ -25,10 +27,12 @@ function evidence({ seed, run, original }: Violation | Unconfirmed): Evidence {
 }
 
 export type Task =
+  | { kind: 'catalog'; options: CatalogOptions; maxShrinks?: number }
   | { kind: 'verify'; failure: Failure; maxShrinks?: number }
   | { kind: 'replay'; failure: Failure }
   | { kind: 'check'; options: CheckOptions };
 export type Verdict =
+  | ({ status: 'catalog' } & Awaited<ReturnType<typeof catalog>>)
   | ({ status: 'passed' } & Awaited<ReturnType<typeof check>>)
   | ({ status: 'failed'; failure: Failure } & Evidence)
   | ({ status: 'unconfirmed'; reason: string } & Evidence);
@@ -36,11 +40,32 @@ export type Verdict =
 /** This runs in the project's Vitest environment with the real scenario module. */
 export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict> {
   if (scenario.environment === 'jsdom' && typeof document === 'undefined') {
-    throw new Error('This component needs a DOM. Use check --dom or explore.');
+    throw new Error(
+      'This component needs a DOM. Use check --dom or explore. For catalog use --dom.'
+    );
   }
   try {
     let failure: Violation;
-    if (task.kind === 'check') {
+    if (task.kind === 'catalog') {
+      try {
+        return { status: 'catalog', ...(await catalog(scenario, task.options)) };
+      } catch (error) {
+        if (!(error instanceof Violation)) throw error;
+        try {
+          failure = await minimize(
+            scenario,
+            error.property,
+            error.steps,
+            task.maxShrinks,
+            error.kind
+          );
+        } catch (replay) {
+          if (replay instanceof Unconfirmed) Object.assign(replay, { original: error });
+          throw replay;
+        }
+        Object.assign(failure, { original: error });
+      }
+    } else if (task.kind === 'check') {
       try {
         return { status: 'passed', ...(await check(scenario, task.options)) };
       } catch (error) {

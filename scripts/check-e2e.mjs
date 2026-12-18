@@ -214,3 +214,30 @@ test('the view and replay skills detect stale output and a broken click independ
   writeFileSync(scenario, fixed.replace('onClick={m.toggle}', ''));
   assert.match(run(1, vitest, 'run', click), /expected 'Off' to be 'On'/);
 });
+
+test('catalog writes the bounded state graph and flags incomplete or invalid searches', t => {
+  const { catalog } = workspace(t);
+  const file = 'examples/components/stepper.bombadil.tsx';
+  const { read } = catalog(0, file, '--dom', '--require-action', 'remove');
+  const graph = read('verification.json');
+  assert.equal(graph.states.length, 3);
+  assert.equal(graph.transitions.length, 7);
+  assert.deepEqual(graph.states[2].steps, [['set', [2]]]);
+  assert.equal(graph.truncated, null);
+  const partial = catalog(1, file, '--dom', '--max-states', '1');
+  assert.match(partial.log, /Partial catalog. Increase --max-states/);
+  assert.equal(partial.read('verification.json').truncated, 'maxStates');
+  assert.match(
+    run(1, 'packages/cli/bin/preact-bombadil.mjs', 'catalog', file, '--seed', '5'),
+    /--seed is not available for catalog/
+  );
+});
+
+test('catalog can turn a disconnected control into a one-click regression', t => {
+  const { catalog, regression } = workspace(t);
+  const result = catalog(2, 'examples/components/stepper-bug.bombadil.tsx', '--dom');
+  const { failure } = result.read('confirmation/verification.json');
+  assert.equal(failure.property, 'matchesModelCommand');
+  assert.deepEqual(failure.steps, ['add']);
+  assert.match(run(1, vitest, 'run', regression), /UI model: .*0.*Expected model: .*1/);
+});

@@ -10,13 +10,14 @@ import type { Report } from './protocol.js';
 const help = `Usage:
   preact-bombadil explore <scenario.tsx> [--time-limit 10s] [--headed]
   preact-bombadil check <scenario.ts> [--seed 42] [--runs 25] [--steps 30] [--dom]
+  preact-bombadil catalog <scenario.ts> [--dom] [--max-depth 12] [--max-states 100] [--max-transitions 500]
 
 Use --save for a sibling <name>.regression.test.ts or --write-test <path.test.ts>.
-Both modes support --out <artifact-directory>. Existing tests are never overwritten.
+All modes support --out <artifact-directory>. Existing tests are never overwritten.
 Use --require-action <name> repeatedly to require key interactions for a pass.
 Use --max-shrinks <count> to limit reduction attempts (default 200, 0 to skip).
 By default, verified failures produce a regression.ts preview in the run directory.
-Exit codes: 0 passed, 1 setup or execution error, 2 property violated.`;
+Exit codes: 0 passed, 1 incomplete search or execution error, 2 property violated.`;
 
 function numeric(input: string | undefined) {
   if (input === undefined) return;
@@ -61,6 +62,9 @@ async function main() {
       'write-test': { type: 'string' },
       save: { type: 'boolean' },
       'max-shrinks': { type: 'string' },
+      'max-depth': { type: 'string' },
+      'max-states': { type: 'string' },
+      'max-transitions': { type: 'string' },
       'require-action': { type: 'string', multiple: true },
       headed: { type: 'boolean' },
       dom: { type: 'boolean' },
@@ -73,10 +77,17 @@ async function main() {
   });
   const [command, file] = positionals;
   if (values.help || !command || command === 'help') return console.log(help);
-  if (!file || positionals.length !== 2 || (command !== 'explore' && command !== 'check'))
+  if (
+    !file ||
+    positionals.length !== 2 ||
+    !['explore', 'check', 'catalog'].includes(command)
+  )
     throw new Error(help);
-  const incompatible =
-    command === 'explore' ? ['dom', 'seed', 'runs', 'steps'] : ['time-limit', 'headed'];
+  const incompatible = [
+    ...(command === 'explore' ? ['dom'] : ['time-limit', 'headed']),
+    ...(command === 'check' ? [] : ['seed', 'runs', 'steps']),
+    ...(command === 'catalog' ? [] : ['max-depth', 'max-states', 'max-transitions'])
+  ];
   for (const key of Object.keys(values)) {
     if (incompatible.includes(key))
       throw new Error(`--${key} is not available for ${command}.`);
@@ -111,18 +122,48 @@ async function main() {
     );
   } else {
     environment = values.dom ? 'jsdom' : 'node';
-    task = {
-      kind: 'check',
-      options: {
-        maxShrinks,
-        seed: numeric(values.seed),
-        runs: numeric(values.runs),
-        steps: numeric(values.steps)
-      }
-    };
+    task =
+      command === 'catalog'
+        ? {
+            kind: 'catalog',
+            maxShrinks,
+            options: {
+              maxDepth: numeric(values['max-depth']),
+              maxStates: numeric(values['max-states']),
+              maxTransitions: numeric(values['max-transitions'])
+            }
+          }
+        : {
+            kind: 'check',
+            options: {
+              maxShrinks,
+              seed: numeric(values.seed),
+              runs: numeric(values.runs),
+              steps: numeric(values.steps)
+            }
+          };
     console.log(`Checking ${file} in ${environment}. Artifacts in ${dir}`);
   }
   const verdict = await runVitest(dir, file, environment, task);
+  if (verdict.status === 'catalog') {
+    const { states, transitions, truncated } = verdict;
+    console.log(
+      `Catalogued ${states.length} states and ${transitions.length} transitions in ${join(dir, 'verification.json')}`
+    );
+    if (truncated)
+      throw new Error(
+        'Partial catalog. Increase --' +
+          truncated.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) +
+          '.'
+      );
+    const hits: Record<string, number> = Object.create(null);
+    for (const { step } of transitions) {
+      const name = typeof step === 'string' ? step : step[0];
+      hits[name] = (hits[name] ?? 0) + 1;
+    }
+    requireCoverage(hits);
+    return;
+  }
   if (verdict.status === 'passed') {
     requireCoverage(verdict.hits);
     const { runs, actions, seed } = verdict;

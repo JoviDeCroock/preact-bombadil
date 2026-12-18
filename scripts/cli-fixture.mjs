@@ -43,6 +43,9 @@ export function workspace(t, extension = 'tsx', project = 'components') {
   return {
     scenario,
     regression,
+    catalog(status, file = scenario, ...args) {
+      return execute(status, 'catalog', file, ...args);
+    },
     check(status, file = scenario, ...args) {
       return execute(status, 'check', file, '--seed', '12', ...args);
     },
