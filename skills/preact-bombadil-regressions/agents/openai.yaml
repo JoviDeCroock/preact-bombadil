@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Save a Bombadil regression'
+  short_description: 'Verify and save failing interactions as Vitest tests'
+  default_prompt: 'Use $preact-bombadil-regressions to reproduce this finding and save a Vitest regression.'
