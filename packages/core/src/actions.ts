@@ -14,39 +14,60 @@ export interface Interaction {
 export type Action =
   Execute | Interaction | readonly Variant[] | false | null | undefined;
 
-interface Variant {
+export type ActionMap = Record<string, Action>;
+type NamedStep<Name extends string, Value> = Value extends readonly Variant[]
+  ? readonly [Name, Json]
+  : Value extends Execute | Interaction
+    ? Name
+    : never;
+
+/** Keep action names and parameter arity when a scenario is imported directly. */
+export type StepsFor<A extends ActionMap> = {
+  [K in keyof A & string]: NamedStep<K, A[K]>;
+}[keyof A & string];
+
+export interface Variant {
   input: Json;
   run: Execute;
   target?: unknown;
 }
 
 /** One action for each current input. The caller owns the domain, never the recorded input. */
-export function choose<const V extends Json>(
+export function choose<const V>(
   values: readonly V[],
   run: (value: V) => Awaitable<unknown>
 ): readonly Variant[] {
-  return values.map(input => ({ input, run: () => run(copyJson(input) as V) }));
+  return values.map(input => ({
+    input: copyJson(input),
+    run: () => run(copyJson(input) as V)
+  }));
 }
 
 // JSON.stringify alone silently changes NaN, undefined, dates, and sparse arrays.
 // Copy at the boundary so an action cannot mutate the recorded input.
-export function copyJson(value: Json, parents = new Set<object>()): Json {
+function copyJson(value: unknown, parents = new Set<object>()): Json {
   if (value === null || typeof value === 'string' || typeof value === 'boolean')
     return value;
   if (typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0))
     return value;
   if (typeof value !== 'object' || parents.has(value))
     throw new TypeError('Expected an acyclic, lossless JSON input');
+  if (Object.getOwnPropertySymbols(value).length)
+    throw new TypeError('Expected JSON without symbol keys');
   parents.add(value);
   let result: Json;
   if (Array.isArray(value)) {
+    if (Object.keys(value).length !== value.length)
+      throw new TypeError('Expected a dense JSON array');
     result = Array.from(value, entry => copyJson(entry, parents));
   } else {
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null)
       throw new TypeError('Expected a plain JSON object');
     result = Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, copyJson(entry, parents)])
+      Object.keys(value)
+        .sort()
+        .map(key => [key, copyJson((value as Record<string, unknown>)[key], parents)])
     );
   }
   parents.delete(value);
@@ -75,8 +96,13 @@ export function available(actions: Record<string, Action>): (Offer & { run: Exec
     } else if ('target' in action) {
       result.push({ step: name, run: action.run, target: action.target });
     } else {
+      const seen = new Set<string>();
       for (const { input, run, target } of action) {
-        result.push({ step: [name, copyJson(input)], run, target });
+        const value = copyJson(input);
+        const key = JSON.stringify(value);
+        if (seen.has(key)) throw new Error(`Duplicate input for "${name}": ${key}`);
+        seen.add(key);
+        result.push({ step: [name, value], run, target });
       }
     }
   }

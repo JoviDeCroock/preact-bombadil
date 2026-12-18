@@ -2,6 +2,8 @@ import { effect, untracked, type ReadonlySignal } from '@preact/signals-core';
 import {
   defineScenario,
   type Awaitable,
+  type ActionMap,
+  type StepsFor,
   type Rules,
   type Scenario,
   type Scope
@@ -17,7 +19,10 @@ export {
   type Step
 } from '@preact-bombadil/core';
 
-export interface ModelDefinition<T extends object> extends Rules<T> {
+export interface ModelDefinition<
+  T extends object,
+  A extends ActionMap = ActionMap
+> extends Rules<T, A> {
   create: (scope: Scope) => Awaitable<T>;
 }
 
@@ -29,11 +34,11 @@ export function ownModel<T extends object>(scope: Scope, model: T): T {
 }
 
 /** Each attempt owns its model, including effects captured by createModel. */
-export function defineModel<T extends object>({
+export function defineModel<T extends object, A extends ActionMap = ActionMap>({
   create,
   ...rules
-}: ModelDefinition<T>): Scenario {
-  return defineScenario({
+}: ModelDefinition<T, A>): Scenario<StepsFor<A>> {
+  return defineScenario<T, A>({
     ...rules,
     async setup(scope) {
       return ownModel(scope, await create(scope));

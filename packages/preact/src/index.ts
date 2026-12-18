@@ -6,6 +6,8 @@ import { userEvent, type UserEvent } from '@testing-library/user-event';
 import {
   defineScenario,
   type Action,
+  type ActionMap,
+  type StepsFor,
   type Interaction,
   type Json,
   type Rules,
@@ -36,19 +38,22 @@ export interface Fixture<P extends object> {
   clickEach<V extends Json>(ids: readonly V[], find: (id: V) => Element | null): Action;
 }
 
-export interface ComponentDefinition<P extends object> extends Rules<Fixture<P>> {
+export interface ComponentDefinition<
+  P extends object,
+  A extends ActionMap = ActionMap
+> extends Rules<Fixture<P>, A> {
   props?: (scope: Scope) => P;
   render: (props: Readonly<P>) => ComponentChildren;
 }
 
 /** One isolated Preact root, props object and user session per attempt. */
-export function defineComponent<P extends object = {}>({
+export function defineComponent<P extends object = {}, A extends ActionMap = ActionMap>({
   props: initialProps,
   render: view,
   settle,
   ...rules
-}: ComponentDefinition<P>): Scenario {
-  return defineScenario<Fixture<P>>({
+}: ComponentDefinition<P, A>): Scenario<StepsFor<A>> {
+  return defineScenario<Fixture<P>, A>({
     ...rules,
     environment: 'jsdom',
     perform: interaction,

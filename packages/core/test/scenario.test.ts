@@ -136,3 +136,39 @@ it('rejects lossy inputs and missing properties', async () => {
   ).toThrow('at least one');
   await expect(counter().replay([['add', NaN]])).rejects.toThrow('lossless JSON');
 });
+
+it('accepts typed inputs by value, regardless of key order', async () => {
+  interface Person {
+    id: number;
+    name: string;
+  }
+  const people: Person[] = [{ name: 'Ada', id: 10 }];
+  const selected = vi.fn();
+  const scenario = defineScenario({
+    setup: () => null,
+    actions: () => ({
+      select: choose(people, person => selected(person)),
+      reset: () => selected.mockClear()
+    }),
+    properties: { ok: () => true }
+  });
+  await scenario.replay([['select', { id: 10, name: 'Ada' }]]);
+  expect(selected).toHaveBeenCalledWith(people[0]);
+  if (false) {
+    // @ts-expect-error unknown action names should not compile
+    await scenario.replay(['removed']);
+    // @ts-expect-error parameterized actions require a concrete input
+    await scenario.replay(['select']);
+    // @ts-expect-error plain actions take no input
+    await scenario.replay([['reset', 1]]);
+  }
+});
+
+it('flags ambiguous inputs instead of silently replaying the first variant', async () => {
+  const scenario = defineScenario({
+    setup: () => null,
+    actions: () => ({ x: choose([1, 1], () => {}) }),
+    properties: { ok: () => true }
+  });
+  await expect(scenario.replay([['x', 1]])).rejects.toThrow('Duplicate input');
+});

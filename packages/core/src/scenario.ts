@@ -2,7 +2,8 @@ import { Violation, ScenarioError, InvalidStep, disposeAfter } from './errors.js
 import {
   available,
   copyStep,
-  type Action,
+  type ActionMap,
+  type StepsFor,
   type Offer,
   type Awaitable,
   type Step
@@ -15,15 +16,15 @@ export interface Scope {
 
 export type Property<T> = (context: T) => Awaitable<boolean | string>;
 
-export interface Rules<T> {
-  actions: (context: T) => Record<string, Action>;
+export interface Rules<T, A extends ActionMap = ActionMap> {
+  actions: (context: T) => A;
   /** Return true to pass, false or a diagnostic string to fail. */
   properties: Record<string, Property<T>>;
   /** Wait for application work before observing the initial state and each transition. */
   settle?: (context: T) => Awaitable<unknown>;
 }
 
-export interface Definition<T> extends Rules<T> {
+export interface Definition<T, A extends ActionMap = ActionMap> extends Rules<T, A> {
   setup: (scope: Scope) => Awaitable<T>;
   environment?: 'node' | 'jsdom';
   /** Adapter boundary for frameworks that batch effects during interactions. */
@@ -36,11 +37,11 @@ export interface Session {
   dispose(): Promise<void>;
 }
 
-export interface Scenario {
+export interface Scenario<S extends Step = Step> {
   readonly environment: 'node' | 'jsdom';
   readonly properties: readonly string[];
   open(): Promise<Session>;
-  replay(steps: readonly Step[], options?: { property?: string }): Promise<void>;
+  replay(steps: readonly S[], options?: { property?: string }): Promise<void>;
 }
 
 export async function usingSession(
@@ -56,7 +57,9 @@ export async function usingSession(
   await session.dispose();
 }
 
-export function defineScenario<T>(definition: Definition<T>): Scenario {
+export function defineScenario<T, A extends ActionMap = ActionMap>(
+  definition: Definition<T, A>
+): Scenario<StepsFor<A>> {
   const { setup, actions, settle, perform = run => run() } = definition;
   const checks = Object.entries(definition.properties);
   if (!checks.length) throw new Error('Provide at least one property');

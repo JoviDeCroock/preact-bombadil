@@ -3,6 +3,9 @@ export {
   type Interaction,
   type Offer,
   type Action,
+  type ActionMap,
+  type Variant,
+  type StepsFor,
   type Awaitable,
   type Json,
   type Step
