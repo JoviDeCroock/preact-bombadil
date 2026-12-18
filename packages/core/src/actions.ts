@@ -52,7 +52,7 @@ export function choose<const V>(
 
 // JSON.stringify alone silently changes NaN, undefined, dates, and sparse arrays.
 // Copy at the boundary so an action cannot mutate the recorded input.
-function copyJson(value: unknown, parents = new Set<object>()): Json {
+export function copyJson(value: unknown, parents = new Set<object>()): Json {
   if (value === null || typeof value === 'string' || typeof value === 'boolean')
     return value;
   if (typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0))

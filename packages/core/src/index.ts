@@ -1,5 +1,8 @@
 export {
   choose,
+  available,
+  copyStep,
+  copyJson,
   type Interaction,
   type Offer,
   type Action,
@@ -21,5 +24,6 @@ export {
 } from './scenario.js';
 export { Violation, ScenarioError, InvalidStep } from './errors.js';
 export * from './check.js';
+export * from './catalog.js';
 export { requests } from './requests.js';
 export { afterMicrotasks } from './settle.js';

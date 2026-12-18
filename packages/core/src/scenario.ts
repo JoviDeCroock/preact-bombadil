@@ -1,12 +1,14 @@
 import { Violation, ScenarioError, InvalidStep, disposeAfter } from './errors.js';
 import {
   available,
+  copyJson,
   copyStep,
   type ActionMap,
   type StepsFor,
   type Offer,
   type Awaitable,
-  type Step
+  type Step,
+  type Json
 } from './actions.js';
 
 export interface Scope {
@@ -17,11 +19,13 @@ export interface Scope {
 export type Property<T> = (context: T) => Awaitable<boolean | string>;
 
 export interface Rules<T, A extends ActionMap = ActionMap> {
+  /** Deterministic state projection for cataloguing or comparing independent fixtures. */
+  observe?: (context: T) => Json;
   actions: (context: T) => A;
   /** Return true to pass, false or a diagnostic string to fail. */
   properties: Record<string, Property<T>>;
   /** Wait for application work before observing the initial state and each transition. */
-  settle?: (context: T) => Awaitable<unknown>;
+  settle?: (context: T, step?: Step) => Awaitable<unknown>;
 }
 
 export interface Definition<T, A extends ActionMap = ActionMap> extends Rules<T, A> {
@@ -32,6 +36,7 @@ export interface Definition<T, A extends ActionMap = ActionMap> extends Rules<T,
 }
 
 export interface Session {
+  observe?(): Json;
   offers(): Offer[];
   step(step: Step, native?: { target: unknown; complete: Promise<void> }): Promise<void>;
   dispose(): Promise<void>;
@@ -103,7 +108,7 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
       });
       async function verify() {
         try {
-          await settle?.(context);
+          await settle?.(context, steps.length ? copyStep(steps.at(-1)!) : undefined);
         } catch (error) {
           throw new ScenarioError('Settle', steps.slice(), error);
         }
@@ -139,6 +144,16 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
       }
 
       return {
+        observe:
+          definition.observe &&
+          (() => {
+            if (closed || busy) throw new Error('Can only observe an idle, open session');
+            try {
+              return copyJson(definition.observe!(context));
+            } catch (error) {
+              throw new ScenarioError('Observing state', steps.slice(), error);
+            }
+          }),
         offers: () => choices().map(({ step, target }) => ({ step, target })),
         async step(input, native) {
           const step = copyStep(input);
