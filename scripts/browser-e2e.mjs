@@ -194,3 +194,18 @@ test('attributes rejected async handlers to the original trusted click', t => {
   assert.deepEqual(read('confirmation/verification.json').failure.steps, ['upload']);
   assert.match(run(1, vitest, 'run', regression), /upload failed/);
 });
+
+test('one trusted click exposes a stale Signals label and the saved test follows the fix', t => {
+  const { scenario, regression, explore } = workspace(t);
+  const source = `import {toggleView} from '../toggle.bombadil.js';
+export default toggleView(false);`;
+  writeFileSync(scenario, source);
+  const { read } = explore();
+  assert.equal(read('report.json').clicks, 1);
+  assert.equal(read('replay/report.json').clicks, 1);
+  assert.equal(read('verification.json').failure.property, 'matchesFreshRender');
+  assert.deepEqual(read('verification.json').failure.steps, ['press']);
+  assert.match(run(1, vitest, 'run', regression), /Mounted: "Off".*Fresh: "On"/);
+  writeFileSync(scenario, source.replace('false', 'true'));
+  run(0, vitest, 'run', regression);
+});

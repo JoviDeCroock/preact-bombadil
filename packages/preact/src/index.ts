@@ -5,6 +5,7 @@ import { within } from '@testing-library/dom';
 import { userEvent, type UserEvent } from '@testing-library/user-event';
 import {
   defineScenario,
+  type Awaitable,
   type Variant,
   type ActionMap,
   type StepsFor,
@@ -14,6 +15,8 @@ import {
   type Scenario,
   type Scope
 } from '@preact-bombadil/core';
+
+export { defineModelView, type ViewOptions } from './view.js';
 
 export {
   check,
@@ -50,7 +53,7 @@ export interface ComponentDefinition<
   P extends object,
   A extends ActionMap = ActionMap
 > extends Rules<Fixture<P>, A> {
-  props?: (scope: Scope) => P;
+  props?: (scope: Scope) => Awaitable<P>;
   render: (props: Readonly<P>) => ComponentChildren;
 }
 
@@ -72,7 +75,7 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
         await settle?.(fixture);
       }),
     async setup(scope) {
-      let props = initialProps ? initialProps(scope) : ({} as P);
+      let props: P = initialProps ? await initialProps(scope) : ({} as P);
       const root = document.createElement('div');
       document.body.appendChild(root);
       scope.onCleanup(() => root.remove());

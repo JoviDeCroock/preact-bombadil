@@ -1,0 +1,119 @@
+import { createElement, render, type ComponentChildren } from 'preact';
+import { act } from 'preact/test-utils';
+import type {
+  ActionMap,
+  Definition,
+  Property,
+  Scenario,
+  StepsFor
+} from '@preact-bombadil/core';
+import { defineComponent, type Fixture } from './index.js';
+
+type View<M> = Pick<
+  Fixture<{ model: M }>,
+  'root' | 'screen' | 'click' | 'clickEach' | 'user'
+> & { model: M };
+export interface ViewOptions<M, A extends ActionMap> {
+  render: (model: M) => ComponentChildren;
+  /** Compare just the model-owned output when the component also has local state. */
+  project?: (root: HTMLDivElement) => string | number | boolean | null;
+  /** Use UI actions instead of direct model commands. */
+  actions?: (view: View<M>) => A;
+  properties?: Record<string, Property<View<M>>>;
+}
+
+// Attribute order isn't significant. Serialized HTML alone misses live form state.
+function describe(node: Node): unknown {
+  if (!(node instanceof Element)) return node.nodeValue;
+  const attributes = node
+    .getAttributeNames()
+    .sort()
+    .map(key => [key, node.getAttribute(key)]);
+  const state =
+    node instanceof HTMLInputElement
+      ? [node.value, node.checked, node.indeterminate]
+      : node instanceof HTMLTextAreaElement
+        ? node.value
+        : node instanceof HTMLOptionElement
+          ? node.selected
+          : null;
+  return [node.localName, attributes, state, Array.from(node.childNodes, describe)];
+}
+function dom(root: HTMLDivElement) {
+  return JSON.stringify(Array.from(root.childNodes, describe));
+}
+
+function difference(actual: string, expected: string) {
+  let index = 0;
+  while (actual[index] === expected[index] && index < actual.length) index++;
+  const excerpt = (s: string) => s.slice(Math.max(0, index - 45), index + 80);
+  return 'Mounted: ' + excerpt(actual) + ' · Fresh: ' + excerpt(expected);
+}
+
+/** Keep the real tree alive. Mount a separate, short-lived reference on the same
+ * settled model. Only use this with deterministic views that don't mutate it. */
+export function defineModelView<
+  M extends object,
+  A extends ActionMap,
+  B extends ActionMap
+>(
+  scenario: { readonly definition: Definition<M, A> },
+  options: ViewOptions<M, B> & Required<Pick<ViewOptions<M, B>, 'actions'>>
+): Scenario<StepsFor<B>>;
+export function defineModelView<M extends object, A extends ActionMap>(
+  scenario: { readonly definition: Definition<M, A> },
+  options: Omit<ViewOptions<M, A>, 'actions'> & { actions?: never }
+): Scenario<StepsFor<A>>;
+export function defineModelView<M extends object>(
+  scenario: { readonly definition: Definition<M> },
+  options: ViewOptions<M, ActionMap>
+): Scenario {
+  // Read signals inside a component, including reads directly in options.render.
+  const Render = ({ model }: { model: M }) => options.render(model);
+  const tree = (model: M) => createElement(Render, { model });
+  const { definition } = scenario;
+  type Context = Fixture<{ model: M }>;
+  const view = (ctx: Context): View<M> => ({
+    model: ctx.props.model,
+    root: ctx.root,
+    screen: ctx.screen,
+    click: ctx.click,
+    clickEach: ctx.clickEach,
+    user: ctx.user
+  });
+  const properties: Record<string, Property<Context>> = Object.create(null);
+  for (const [name, property] of Object.entries(definition.properties)) {
+    properties[name] = ctx => property(ctx.props.model);
+  }
+  for (const [name, property] of Object.entries(options.properties ?? {})) {
+    if (name in properties) throw new Error('Duplicate model property: ' + name);
+    properties[name] = ctx => property(view(ctx));
+  }
+  if ('matchesFreshRender' in properties)
+    throw new Error('matchesFreshRender is provided automatically');
+  properties.matchesFreshRender = async ({ root, props }) => {
+    const project = options.project ?? dom;
+    const actual = project(root);
+    if (actual === undefined) throw new Error('View projection returned undefined');
+    const fresh = document.createElement('div');
+    try {
+      await act(() => render(tree(props.model), fresh));
+      const expected = project(fresh);
+      if (expected === undefined) throw new Error('Fresh projection returned undefined');
+      return (
+        Object.is(actual, expected) ||
+        difference(JSON.stringify(actual), JSON.stringify(expected))
+      );
+    } finally {
+      await act(() => render(null, fresh));
+    }
+  };
+  return defineComponent<{ model: M }>({
+    props: async scope => ({ model: await definition.setup(scope) }),
+    render: ({ model }) => tree(model),
+    settle: ctx => definition.settle?.(ctx.props.model),
+    actions: ctx =>
+      options.actions ? options.actions(view(ctx)) : definition.actions(ctx.props.model),
+    properties
+  });
+}
