@@ -10,10 +10,10 @@ function increment(counts: Record<string, number>, name: string) {
 }
 
 /** Bundled into the page. Only the fixture can map a browser interaction to a semantic step. */
-export async function install(scenario: Scenario, plan?: readonly Step[]) {
+export async function install(load: () => Promise<Scenario>, plan?: readonly Step[]) {
   const report: Report = {
     protocol: 'preact-bombadil/1',
-    environment: scenario.environment,
+    environment: 'jsdom',
     actions: 0,
     clicks: 0,
     offered: Object.create(null),
@@ -167,6 +167,12 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
         'Scenario reloaded the page. Handle navigation inside the fixture.'
       );
     window.name = sentinel;
+    // Load the app inside the bridge so module initialization failures are
+    // reported with their original stack instead of an empty browser trace.
+    const scenario = await load();
+    if (typeof scenario?.open !== 'function')
+      throw new Error('Expected the scenario module to default-export a scenario');
+    report.environment = scenario.environment;
     session = await scenario.open();
     ready();
   } catch (error) {

@@ -8,6 +8,8 @@ test('trusted click + prop change generates a failing regression that passes aft
   const source = `
     import {useState} from 'preact/hooks';
     import {defineComponent, choose} from 'preact-bombadil';
+    if (!import.meta.env.DEV || import.meta.env.PROD || import.meta.env.MODE !== 'test')
+      throw Error('Expected test mode');
     function Control({max}) {
       const [n,setN]=useState(0);
       return <><button onClick={()=>setN(1)}><b>Increment</b></button><output>{n}</output></>;
@@ -29,6 +31,22 @@ test('trusted click + prop change generates a failing regression that passes aft
   assert.match(run(1, vitest, 'run', regression), /Property "withinLimit" failed/);
   writeFileSync(scenario, source.replace('{n}</output>', '{Math.min(n,max)}</output>'));
   run(0, vitest, 'run', regression);
+});
+
+test('reports the original exception if a Vite app fails during import', t => {
+  const { scenario, explore, regression } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    if (import.meta.env.SSR || import.meta.env.BASE_URL !== '/') throw Error('Wrong environment');
+    throw Error('Missing fixture provider');
+    export default {};
+  `
+  );
+  const { log, read } = explore(1);
+  assert.match(log, /Missing fixture provider/);
+  assert.match(read('report.json').error, /Missing fixture provider/);
+  assert.ok(!existsSync(regression));
 });
 
 test('a trusted-only violation stays a browser finding, with no bogus jsdom regression', t => {

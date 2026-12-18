@@ -63,7 +63,7 @@ Each CLI invocation uses a new directory under `.bombadil/` or the path passed t
 ## Current limits
 
 - Exploration covers the actions and finite inputs you declare. A passing run gives evidence about those sequences. It cannot prove the property for every possible interaction.
-- The Chrome fixture is a standalone bundle. Application-specific Vite plugins, server routes, page navigations and real network dependencies need to be isolated or replaced. Browser exploration requires locally installed Chrome on a supported Bombadil platform.
+- The Chrome fixture is a standalone bundle. It sets `process.env.NODE_ENV` to `test` and supplies Vite-style `import.meta.env` defaults (`MODE: 'test'`, `DEV: true`, `PROD: false`, `SSR: false`, `BASE_URL: '/'`). It does not import environment files or application-specific Vite plugins. Replace server routes, page navigations and real network dependencies in the fixture. Browser exploration requires locally installed Chrome on a supported Bombadil platform.
 - Vitest simulates clicks with Testing Library. Native trust, geometry and browser default behavior may differ. The extra Chrome replay protects against a reduction that only fails in jsdom.
 - Reductions remove actions and preserve their arguments. The result can still contain redundant steps, especially when request IDs depend on earlier actions or the shrink budget runs out.
 - Keep shared state, uncontrolled timers and real network responses out of a scenario. Use the [request helper and cleanup hooks](scenarios.md) to make the order of events explicit.

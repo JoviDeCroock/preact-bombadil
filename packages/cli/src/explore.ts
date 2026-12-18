@@ -27,10 +27,23 @@ async function fixture(file: string, dir: string, plan?: readonly Step[]) {
   const bridge = fileURLToPath(new URL('./browser.js', import.meta.url));
   const result = await build({
     stdin: {
-      contents: `import scenario from ${JSON.stringify(resolve(file))}; import {install} from ${JSON.stringify(bridge)}; install(scenario,${plan ? 'JSON.parse(' + JSON.stringify(JSON.stringify(plan)) + ')' : 'undefined'});`,
+      contents: `
+        import {install} from ${JSON.stringify(bridge)};
+        const load = () => import(${JSON.stringify(resolve(file))}).then(module => module.default);
+        install(load,${plan ? 'JSON.parse(' + JSON.stringify(JSON.stringify(plan)) + ')' : 'undefined'});
+      `,
       resolveDir: process.cwd()
     },
-    define: { 'process.env.NODE_ENV': '"test"' },
+    define: {
+      'process.env.NODE_ENV': '"test"',
+      'import.meta.env': JSON.stringify({
+        MODE: 'test',
+        DEV: true,
+        PROD: false,
+        SSR: false,
+        BASE_URL: '/'
+      })
+    },
     jsx: 'automatic',
     jsxImportSource: 'preact',
     target: 'chrome120',
