@@ -31,6 +31,15 @@ it('discovers wrapped commands, checks guards on every step and replays argument
     properties: { small: m => m.count.value < 4 }
   });
   const session = await scenario.open();
+  if (false) {
+    scenario.replay(['increment', ['set', [3, 'three']]]);
+    // @ts-expect-error a renamed action should break a saved replay
+    scenario.replay(['increase']);
+    // @ts-expect-error set requires an argument tuple
+    scenario.replay(['set']);
+    // @ts-expect-error a tuple must match the method signature
+    scenario.replay([['set', ['three', 3]]]);
+  }
   try {
     expect(session.offers().map(o => o.step)).toEqual([
       'increment',
@@ -93,6 +102,10 @@ it('rejects typos and omitted required arguments in untyped inputs', async () =>
   autoModel({ create: () => new Counter() });
   // @ts-expect-error incorrect tuple
   autoModel({ create, inputs: { update: [['1']] } });
+  await expect(
+    // @ts-expect-error JS callers might supply scalar inputs
+    autoModel({ create, inputs: { update: [1] } }).replay([['update', [1]]])
+  ).rejects.toThrow('argument tuples for inputs.update');
   // @ts-expect-error simulate a JS caller
   await expect(autoModel({ create }).replay(['update'])).rejects.toThrow('inputs.update');
   await expect(

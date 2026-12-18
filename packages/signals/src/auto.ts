@@ -24,6 +24,12 @@ type Inputs<M> = [RequiredInputs<M>] extends [never]
   ? { inputs?: Domains<M> }
   : { inputs: Domains<M> & Required<Pick<Domains<M>, RequiredInputs<M>>> };
 
+type Commands<M> = {
+  [K in keyof Methods<M>]:
+    | ([] extends Methods<M>[K] ? () => unknown : never)
+    | ReturnType<typeof choose<Readonly<Methods<M>[K]>>>;
+};
+
 export type AutoModelOptions<M extends object> = {
   create: (scope: Scope) => Awaitable<M>;
   when?: Partial<Record<keyof Methods<M>, (model: M) => boolean>>;
@@ -88,7 +94,7 @@ export function autoModel<M extends object>(options: AutoModelOptions<M>) {
     Object.entries(options.inputs ?? {})
   );
   const when = new Map<string, (model: M) => boolean>(Object.entries(options.when ?? {}));
-  return defineModel<M>({
+  return defineModel<M, Commands<M>>({
     create,
     settle,
     actions(model) {
@@ -102,13 +108,20 @@ export function autoModel<M extends object>(options: AutoModelOptions<M>) {
         if (domain === false) continue;
         if (domain === undefined && method.length)
           throw new Error('Provide inputs.' + name + ' or set it to false');
-        if (domain && !domain.length) throw new Error('Empty inputs.' + name);
-        if (when.has(name) && !when.get(name)!(model)) continue;
+        if (
+          domain !== undefined &&
+          (!Array.isArray(domain) || !domain.length || !domain.every(Array.isArray))
+        )
+          throw new Error(
+            'Expected a non-empty list of argument tuples for inputs.' + name
+          );
+        const enabled = when.get(name);
+        if (enabled && !enabled(model)) continue;
         actions[name] = domain
           ? choose(domain, args => Reflect.apply(method, model, args))
           : () => Reflect.apply(method, model, []);
       }
-      return actions;
+      return actions as Commands<M>;
     },
     properties: {
       signalsHealthy: model => inspect(model, allowNonFinite),
