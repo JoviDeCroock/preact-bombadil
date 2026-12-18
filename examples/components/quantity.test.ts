@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import quantity from './quantity.bombadil.js';
+import quantity from './quantity-bug.bombadil.js';
 
 it('exposes the example bug when a parent lowers the limit after a click', async () => {
   await expect(quantity.replay(['add', ['setLimit', 0]])).rejects.toMatchObject({
