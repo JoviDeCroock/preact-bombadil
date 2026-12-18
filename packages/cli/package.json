@@ -1,6 +1,6 @@
 {
   "name": "@preact-bombadil/cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Explore component scenarios in Chrome and generate Vitest regressions",
   "type": "module",
   "bin": {

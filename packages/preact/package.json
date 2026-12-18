@@ -1,6 +1,6 @@
 {
   "name": "preact-bombadil",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Property tests for Preact components",
   "type": "module",
   "exports": {
