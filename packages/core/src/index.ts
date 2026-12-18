@@ -26,4 +26,5 @@ export { Violation, ScenarioError, InvalidStep, EnvironmentError } from './error
 export * from './check.js';
 export * from './catalog.js';
 export { requests, pendingRequests } from './requests.js';
+export { clock } from './clock.js';
 export { afterMicrotasks } from './settle.js';

@@ -27,6 +27,7 @@ export {
   confirm,
   minimize,
   requests,
+  clock,
   Violation,
   ScenarioError,
   InvalidStep,

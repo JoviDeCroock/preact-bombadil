@@ -329,3 +329,26 @@ test('classifies a missing popover API as an environment error', t => {
   assert.ok(!existsSync(regression));
   assert.ok(!existsSync(join(artifacts, 'regression.ts')));
 });
+
+test('names an autoModel action blocked on a pending response and exits without a regression', t => {
+  const { scenario, check, regression } = workspace(t, 'ts', 'models');
+  writeFileSync(
+    scenario,
+    `
+    import {signal} from '@preact/signals-core';
+    import {autoModel,requests} from '@preact-bombadil/signals';
+    export default autoModel({
+      actionTimeoutMs:80,
+      create(){
+        const api=requests();
+        const value=signal(0);
+        return {value,async load(){value.value=await api.send('query')}};
+      }
+    });
+  `
+  );
+  const { log } = check(1, scenario);
+  assert.match(log, /Action "load"/);
+  assert.match(log, /Pending requests: #1/);
+  assert.ok(!existsSync(regression));
+});
