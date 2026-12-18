@@ -33,6 +33,19 @@ export default defineModelView(model, {
 
 In the [runnable example](examples/components/toggle.bombadil.tsx), a single click reveals a label stuck on “Off” while the fresh render says “On”. See the [walkthrough](docs/automatic.md) for typed inputs, UI actions, comparison limits and how to save a regression with `--save`.
 
+## Catch a disconnected button
+
+A button can leave the model and label equally unchanged. Map accessible button names to commands with `controls: { add: 'Add', remove: 'Remove' }`. The runner checks which controls should be available, clicks one, and compares its result with the intended command on an independent model.
+
+Try the [stepper](examples/components/stepper.bombadil.tsx) after building the workspace. The first command finds all three observed states and seven transitions. The second saves a one-click regression for a missing handler.
+
+```sh
+pnpm bombadil catalog examples/components/stepper.bombadil.tsx --dom
+pnpm bombadil catalog examples/components/stepper-bug.bombadil.tsx --dom --save
+```
+
+See [testing controls and exploring states](docs/controls.md) for guarded commands, input tuples, shortest replays and search limits.
+
 ## Try it locally
 
 This is a private pnpm workspace. Use Node 22.12+ on the 22.x line or Node 24, and pnpm 11.3.0. To test the unpublished packages in another app, see [local installation](docs/local-install.md).

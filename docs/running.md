@@ -7,6 +7,7 @@ Run commands from the workspace root after `pnpm install --frozen-lockfile` and 
 | Goal                           | Command                                                                                              |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | Check a Signals model in Node  | `pnpm bombadil check examples/models/cart.bombadil.ts --seed 12`                                     |
+| Catalogue finite UI states     | `pnpm bombadil catalog examples/components/stepper.bombadil.tsx --dom`                               |
 | Explore a component in jsdom   | `pnpm bombadil check examples/components/cart-view.bombadil.tsx --dom --runs 5 --steps 10 --seed 27` |
 | Exercise real clicks in Chrome | `pnpm bombadil explore examples/components/cart-view.bombadil.tsx --time-limit 10s`                  |
 | Watch an async bug in Chrome   | `pnpm bombadil explore examples/components/search-bug.bombadil.tsx --headed`                         |
@@ -17,7 +18,9 @@ In code, `await check(scenario, { seed: 12, runs: 50, steps: 20 })` returns `{ s
 
 `explore` bundles the fixture with esbuild and runs [Bombadil](https://antithesishq.github.io/bombadil/) against a local file in Chrome. It defaults to 10 seconds, headless. Declared click actions use native, hit-tested browser input. The driver can scroll a target into view. Commands such as prop changes, request resolution and calls to `user.keyboard` run inside the page. A browser run reports how many native clicks it performed and warns about offered action names that it never exercised.
 
-Both runners accept repeated `--require-action` flags. A campaign that misses one of these actions exits 1, even if all the properties it checked passed. Set `--max-shrinks 0` to replay the original steps without trying shorter candidates. Fresh-process confirmation still runs.
+`catalog` explores a [bounded state graph](controls.md) in Node or jsdom and saves observations, enabled steps and transitions in `verification.json`. Partial graphs exit 1 and name the limit reached.
+
+All three runners accept repeated `--require-action` flags. A campaign that misses one of these actions exits 1, even if all the properties it checked passed. Set `--max-shrinks 0` to replay the original steps without trying shorter candidates. Fresh-process confirmation still runs.
 
 ```sh
 pnpm bombadil check examples/models/cart.bombadil.ts --seed 12 \
@@ -26,7 +29,7 @@ pnpm bombadil check examples/models/cart.bombadil.ts --seed 12 \
 
 ## Turn a finding into a regression
 
-Both commands accept `--out <directory>`. Use `--save` to write a confirmed finding beside the scenario as `<name>.regression.test.ts`, or `--write-test <path.test.ts>` to choose another path. For example, this deliberately failing model produces a Node test.
+All commands accept `--out <directory>`. Use `--save` to write a confirmed finding beside the scenario as `<name>.regression.test.ts`, or `--write-test <path.test.ts>` to choose another path. For example, this deliberately failing model produces a Node test.
 
 ```sh
 pnpm bombadil check examples/models/cart-bug.bombadil.ts --seed 12 \
@@ -43,8 +46,8 @@ By default, the CLI writes a `regression.ts` preview in the run directory. Use `
 
 | Exit code | Meaning                                                                               |
 | --------- | ------------------------------------------------------------------------------------- |
-| 0         | At least one action ran and no violation was observed within the budget               |
-| 1         | Setup, driver or execution problem, including a campaign with no completed actions    |
+| 0         | Search passed or catalog completed, possibly with only a terminal initial state       |
+| 1         | Setup, coverage, driver or execution problem, or an incomplete catalog                |
 | 2         | Violation found, including a finding that could not be reproduced outside the browser |
 
 ## Inspect the evidence
