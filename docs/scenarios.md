@@ -110,6 +110,7 @@ export default defineModel({
 - `snapshot(model)` reads signal values without subscribing, visits nested enumerable fields and arrays, and skips methods. Signal contents and opaque values such as dates and maps are returned by reference. Copy mutable data if you need a historical value.
 - `record(scope, signalOrReader)` collects the values observed by an effect, starting with the initial value. You can assert that a batch only exposed the final value. The observer stops when the fixture is disposed.
 - `defineModel` registers the returned object's `Symbol.dispose` when present. For a model created inside component props, use `props: scope => ({ cart: ownModel(scope, new Cart()) })`. Register any other resource with `scope.onCleanup`. Cleanups run in reverse order, even after a failure.
+- When a component calls `useModel`, the component owns that model. The [room example](../examples/components/room.bombadil.tsx) hides a component, changes a signal and mounts it again. It checks active subscriptions while mounted and verifies that the final unmount leaves none.
 - If a method depends on `this`, call it through its object, for example `add: () => cart.add()`.
 
 See the [Signals tests](../packages/signals/test/signals.test.ts) for effect histories, batching and disposal. See [running and debugging](running.md) to turn a counterexample into a test.

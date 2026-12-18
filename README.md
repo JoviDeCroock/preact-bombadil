@@ -99,6 +99,7 @@ test('quantity stays within bounds', async () => {
 | A computed total tracks all its inputs, even when only the price changes | [Signals model](examples/models/cart.bombadil.ts)                   |
 | A batch has no intermediate effect values and disposal stops observers   | [Effects and snapshots](packages/signals/test/signals.test.ts)      |
 | A counter belongs to its item after insertion or reordering              | [Keyed list](examples/components/rows.bombadil.tsx)                 |
+| A component owns exactly one room subscription while mounted             | [useModel lifetime](examples/components/room.bombadil.tsx)          |
 | Portals disappear on cleanup                                             | [Component tests](packages/preact/test/component.test.tsx)          |
 
 Read the [scenario guide](docs/scenarios.md) for action inputs, callbacks, request ordering and model lifetimes. See [running and debugging](docs/running.md) for CLI flags, limits and failure artifacts.
