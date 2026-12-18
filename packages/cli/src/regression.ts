@@ -16,6 +16,11 @@ function specifier(test: string, file: string) {
   return JSON.stringify(path.startsWith('../') ? path : './' + path);
 }
 
+// Vite maps .js to .ts or .tsx for NodeNext projects. JSX needs its own extension.
+function scenarioModule(file: string) {
+  return file.replace(/\.tsx?$/, '.js').replace(/\.mts$/, '.mjs');
+}
+
 // Keep normal steps readable and preserve own "__proto__" keys in object literals.
 function literal(step: Step) {
   const text = JSON.stringify(step);
@@ -33,7 +38,7 @@ export function regressionSource(
   const body = steps.length
     ? '[\n' + steps.map(step => '    ' + literal(step)).join(',\n') + '\n  ]'
     : '[]';
-  const module = file.replace(/\.(tsx?|jsx)$/, '.js').replace(/\.mts$/, '.mjs');
+  const module = scenarioModule(file);
   return `// @vitest-environment ${environment}
 import { test } from 'vitest';
 import scenario from ${specifier(test, module)};
@@ -58,7 +63,7 @@ export async function runVitest(
 import { test } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { evaluate } from ${specifier(probe, worker)};
-import scenario from ${specifier(probe, file)};
+import scenario from ${specifier(probe, task.kind === 'replay' ? scenarioModule(file) : file)};
 
 test('explore and verify scenario', async () => {
   const verdict=await evaluate(scenario, JSON.parse(${JSON.stringify(JSON.stringify(task))}));

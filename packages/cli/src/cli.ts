@@ -5,6 +5,7 @@ import { runVitest, writeRegression } from './regression.js';
 import { explore, confirmInBrowser } from './explore.js';
 import type { Scenario } from '@preact-bombadil/core';
 import type { Task } from './worker.js';
+import type { Report } from './protocol.js';
 
 const help = `Usage:
   preact-bombadil explore <scenario.tsx> [--time-limit 10s] [--headed]
@@ -19,6 +20,34 @@ function numeric(input: string | undefined) {
   if (!/^\d+$/.test(input))
     throw new Error('Expected a nonnegative integer, received ' + input);
   return Number(input);
+}
+
+async function reproduce(
+  dir: string,
+  file: string,
+  environment: Scenario['environment'],
+  failure: NonNullable<Report['failure']>,
+  browser: boolean,
+  headed: boolean
+) {
+  const confirmation = join(dir, 'confirmation');
+  await mkdir(confirmation, { recursive: true });
+  const replay = await runVitest(confirmation, file, environment, {
+    kind: 'replay',
+    failure
+  });
+  if (replay.status !== 'failed') {
+    console.error(
+      'Could not reproduce in a fresh Vitest process. Check for state shared across attempts.'
+    );
+    if (replay.status === 'unconfirmed') console.error(replay.reason);
+    return false;
+  }
+  if (browser && !(await confirmInBrowser(dir, file, failure, headed))) {
+    console.error('Steps diverged in Chrome. See ' + join(dir, 'replay', 'report.json'));
+    return false;
+  }
+  return true;
 }
 
 async function main() {
@@ -86,23 +115,43 @@ async function main() {
     console.error('Unconfirmed failure. No test written.', verdict.reason);
     return;
   }
-  if (task.kind === 'verify') {
-    console.log('Replaying the minimized interaction in Chrome…');
-    if (!(await confirmInBrowser(dir, file, verdict.failure, !!values.headed))) {
-      console.error(
-        'Minimized steps diverged in Chrome. No test written. See ' +
-          join(dir, 'replay', 'report.json')
-      );
+  const original = task.kind === 'verify' ? task.failure : undefined;
+  const browser = !!original;
+  const verify = (directory: string, failure: NonNullable<Report['failure']>) =>
+    reproduce(directory, file, environment, failure, browser, !!values.headed);
+  let { failure } = verdict;
+  console.log(
+    browser
+      ? 'Replaying in fresh Vitest and Chrome sessions…'
+      : 'Replaying in a fresh Vitest process…'
+  );
+  if (!(await verify(dir, failure))) {
+    if (!original || original.steps.length === failure.steps.length) {
+      console.error('Unconfirmed failure. No test written.', failure.message);
       return;
     }
+    console.log('Checking the original browser trace without minimizing…');
+    failure = original;
+    if (!(await verify(join(dir, 'original'), failure))) {
+      console.error('Unconfirmed failure. No test written.', failure.message);
+      return;
+    }
+    console.log('Keeping all original steps.');
+  } else if (original) {
+    console.log(`Reduced ${original.steps.length} actions to ${failure.steps.length}.`);
   }
-  const test = values['write-test'] ?? join(dir, 'regression.ts');
-  await writeRegression(file, test, environment, verdict.failure);
-  console.error(verdict.failure.message);
-  if (task.kind === 'verify')
-    console.log(
-      `Reduced ${task.failure.steps.length} actions to ${verdict.failure.steps.length}.`
-    );
+  console.error(failure.message);
+  const preview = join(dir, 'regression.ts');
+  let test = values['write-test'] ?? preview;
+  try {
+    await writeRegression(file, test, environment, failure);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || test === preview)
+      throw error;
+    console.warn(`Keeping existing ${test}. Saving a preview instead.`);
+    test = preview;
+    await writeRegression(file, test, environment, failure);
+  }
   console.log(`Wrote ${test}`);
 }
 main().catch(error => {

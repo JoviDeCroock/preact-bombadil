@@ -11,7 +11,8 @@ import type { Report } from './protocol.js';
 
 type Failure = NonNullable<Report['failure']>;
 export type Task =
-  { kind: 'verify'; failure: Failure } | { kind: 'check'; options: CheckOptions };
+  | { kind: 'verify' | 'replay'; failure: Failure }
+  | { kind: 'check'; options: CheckOptions };
 export type Verdict =
   | { status: 'passed'; seed: number; actions: number; runs: number }
   | { status: 'failed'; failure: Failure }
@@ -31,12 +32,15 @@ export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict>
         if (!(error instanceof Violation)) throw error;
         failure = error;
       }
+    } else if (task.kind === 'replay') {
+      // Exactly one attempt in a new Vitest process, with the emitted module path.
+      const { property, steps, kind } = task.failure;
+      failure = await confirm(scenario, property, steps, kind);
     } else {
       const { property, steps } = task.failure;
       failure = await minimize(scenario, property, steps, undefined, task.failure.kind);
     }
     const { property, steps, message, kind } = failure;
-    await confirm(scenario, property, steps, kind);
     return { status: 'failed', failure: { property, steps, message, kind } };
   } catch (error) {
     if (!(error instanceof Unconfirmed)) throw error;

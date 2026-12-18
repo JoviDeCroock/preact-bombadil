@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { run, vitest, workspace } from './cli-fixture.mjs';
+
+test('checks a healthy Signals model in Node with no DOM', t => {
+  const { check, regression } = workspace(t);
+  const { log, read } = check(
+    0,
+    'examples/models/cart.bombadil.ts',
+    '--runs',
+    '2',
+    '--steps',
+    '30'
+  );
+  assert.match(log, /Passed 2 runs and 60 actions with seed 12/);
+  assert.equal(read('verification.json').status, 'passed');
+  assert.ok(!existsSync(regression));
+});
+
+test('writes a red model test and keeps existing files intact on a repeat run', t => {
+  const { check, regression } = workspace(t);
+  const file = 'examples/models/cart-bug.bombadil.ts';
+  const { read } = check(2, file);
+  const failure = read('confirmation/verification.json').failure;
+  assert.equal(failure.property, 'totalMatches');
+  assert.deepEqual(failure.steps, [['updatePrice', 125]]);
+  assert.match(run(1, vitest, 'run', regression), /Property "totalMatches" failed/);
+  writeFileSync(regression, '// keep me');
+  const { log, artifacts } = check(2, file);
+  assert.match(log, /Keeping existing/);
+  assert.match(log, /Property "totalMatches" failed/);
+  assert.equal(readFileSync(regression, 'utf8'), '// keep me');
+  assert.ok(existsSync(join(artifacts, 'regression.ts')));
+});
+
+test('refuses to write a test that only fails with shared module state', t => {
+  const { check, scenario, regression } = workspace(t, 'ts');
+  writeFileSync(
+    scenario,
+    `
+    import {defineModel} from '@preact-bombadil/signals';
+    let total = 0;
+    export default defineModel({
+      create: () => ({touched: false}),
+      actions: state => ({touch: () => { state.touched = true; total++; }}),
+      properties: {once: state => !state.touched || total < 2}
+    });
+  `
+  );
+  const { read, log } = check(2, scenario, '--steps', '1', '--runs', '2');
+  assert.equal(read('verification.json').status, 'failed');
+  assert.equal(read('confirmation/verification.json').status, 'unconfirmed');
+  assert.match(log, /No test written/);
+  assert.ok(!existsSync(regression));
+});
+
+test('loads JSX components in jsdom and replays the generated source', t => {
+  const { check, scenario, regression } = workspace(t, 'jsx');
+  const source = `
+    /** @jsxImportSource preact */
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      render: () => <button onClick={e=>e.currentTarget.textContent='wrong'}>ok</button>,
+      actions: ({screen,click}) => ({go:click(screen.getByRole('button'))}),
+      properties: {label: ({root}) => root.textContent==='ok'}
+    });
+  `;
+  writeFileSync(scenario, source);
+  check(2, scenario, '--dom');
+  assert.match(run(1, vitest, 'run', regression), /Property "label" failed/);
+  writeFileSync(scenario, source.replace("'wrong'", "'ok'"));
+  run(0, vitest, 'run', regression);
+});

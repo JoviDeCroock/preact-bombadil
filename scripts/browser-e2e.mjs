@@ -1,58 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const cli = 'packages/cli/bin/preact-bombadil.mjs';
-const vitest = fileURLToPath(import.meta.resolve('vitest/package.json')).replace(
-  /package\.json$/,
-  'vitest.mjs'
-);
-
-function run(status, ...args) {
-  const result = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 90000 });
-  if (result.error) throw result.error;
-  const output = result.stdout + result.stderr;
-  assert.equal(result.status, status, output);
-  return output;
-}
-function workspace(t) {
-  const dir = mkdtempSync('examples/components/pb-e2e-');
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const scenario = join(dir, 'control.bombadil.tsx');
-  const regression = join(dir, 'control.test.ts');
-  const out = join(dir, 'artifacts');
-  return {
-    scenario,
-    regression,
-    explore() {
-      const log = run(
-        2,
-        cli,
-        'explore',
-        scenario,
-        '--out',
-        out,
-        '--time-limit',
-        '10s',
-        '--write-test',
-        regression
-      );
-      const artifacts = join(out, readdirSync(out)[0]);
-      const read = name => JSON.parse(readFileSync(join(artifacts, name), 'utf8'));
-      return { log, read };
-    }
-  };
-}
+import { existsSync, writeFileSync } from 'node:fs';
+import { run, vitest, workspace } from './cli-fixture.mjs';
 
 test('trusted click + prop change generates a failing regression that passes after a fix', t => {
   const { scenario, regression, explore } = workspace(t);
@@ -100,4 +49,32 @@ test('a trusted-only violation stays a browser finding, with no bogus jsdom regr
   assert.equal(read('verification.json').status, 'unconfirmed');
   assert.match(log, /No test written/);
   assert.ok(!existsSync(regression));
+});
+
+test('keeps the original interaction when a shorter jsdom failure cannot happen in Chrome', t => {
+  const { scenario, regression, explore } = workspace(t);
+  // Only a browser with layout requires opening the menu. In jsdom "Save"
+  // is already available, so minimizing the failure removes the first step.
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      props: () => ({opened: false, saved: false}),
+      render: () => <div>Save changes</div>,
+      actions: ({root,props,setProps}) => ({
+        open: !props.opened && (() => setProps({opened:true})),
+        save: (props.opened || root.offsetWidth === 0) && (() => setProps({saved:true}))
+      }),
+      properties: {unsaved: ({props}) => !props.saved}
+    });
+  `
+  );
+  const { log, read } = explore();
+  assert.deepEqual(read('report.json').failure.steps, ['open', 'save']);
+  assert.deepEqual(read('verification.json').failure.steps, ['save']);
+  assert.equal(read('replay/report.json').phase, 'error');
+  assert.deepEqual(read('original/replay/report.json').failure.steps, ['open', 'save']);
+  assert.match(log, /Keeping all original steps/);
+  assert.match(run(1, vitest, 'run', regression), /Property "unsaved" failed/);
 });
