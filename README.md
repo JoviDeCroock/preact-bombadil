@@ -96,6 +96,7 @@ test('quantity stays within bounds', async () => {
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
 | The displayed total agrees with the model after edits and clicks         | [Cart bound to Signals](examples/components/cart-view.bombadil.tsx) |
 | The latest search owns the result even when older requests finish later  | [Out-of-order responses](examples/components/search.bombadil.tsx)   |
+| An async computed retains its last good result when a refresh fails      | [Async signal refresh](examples/models/refresh.bombadil.ts)         |
 | A computed total tracks all its inputs, even when only the price changes | [Signals model](examples/models/cart.bombadil.ts)                   |
 | A batch has no intermediate effect values and disposal stops observers   | [Effects and snapshots](packages/signals/test/signals.test.ts)      |
 | A counter belongs to its item after insertion or reordering              | [Keyed list](examples/components/rows.bombadil.tsx)                 |

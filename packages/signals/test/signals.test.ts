@@ -1,6 +1,60 @@
 import { expect, it, vi, expectTypeOf } from 'vitest';
-import { signal, computed, createModel, effect, batch } from '@preact/signals-core';
-import { check, choose, defineModel, snapshot, record } from '@preact-bombadil/signals';
+import {
+  signal,
+  computed,
+  createModel,
+  effect,
+  batch,
+  asyncComputed
+} from '@preact/signals-core';
+import {
+  check,
+  choose,
+  defineModel,
+  snapshot,
+  snapshotAsync,
+  record,
+  requests
+} from '@preact-bombadil/signals';
+
+it('distinguishes rejection with undefined from success without subscribing', async () => {
+  const token = signal(1);
+  const api = requests<number, string | undefined>();
+  const result = asyncComputed(() => api.send(token.value));
+  const observer = vi.fn();
+  const stop = effect(() => observer(snapshotAsync(result)));
+  try {
+    expectTypeOf(snapshotAsync(result).value).toEqualTypeOf<string | undefined>();
+    expect(snapshotAsync(result)).toEqual({
+      pending: true,
+      settled: false,
+      failed: false,
+      value: undefined,
+      error: undefined
+    });
+    api.reject(1, undefined);
+    await result.settlement;
+    expect(snapshotAsync(result)).toMatchObject({
+      pending: false,
+      settled: true,
+      failed: true,
+      error: undefined
+    });
+    token.value++;
+    api.resolve(2, undefined);
+    await result.settlement;
+    expect(snapshotAsync(result)).toMatchObject({
+      pending: false,
+      settled: true,
+      failed: false,
+      value: undefined
+    });
+    expect(observer).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+    result.dispose();
+  }
+});
 
 it('tests model methods with no browser and stops captured effects per attempt', async () => {
   const changes = vi.fn();

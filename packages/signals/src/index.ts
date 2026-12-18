@@ -95,6 +95,24 @@ export function snapshot<T extends object>(model: T): Snapshot<T> {
   return untracked(() => visit(model)) as Snapshot<T>;
 }
 
+/** Read the result and status signals together, without starting a subscription. */
+export function snapshotAsync<T>(
+  source: ReadonlySignal<T> & {
+    readonly pending: ReadonlySignal<boolean>;
+    readonly settled: ReadonlySignal<boolean>;
+    readonly failed: ReadonlySignal<boolean>;
+    readonly error: ReadonlySignal<unknown>;
+  }
+) {
+  return untracked(() => ({
+    value: source.peek(),
+    pending: source.pending.peek(),
+    settled: source.settled.peek(),
+    failed: source.failed.peek(),
+    error: source.error.peek()
+  }));
+}
+
 /** Capture what an effect actually sees, including the initial value and batch boundaries. */
 export function record<T>(scope: Scope, read: () => T): readonly T[];
 export function record<T>(scope: Scope, read: ReadonlySignal<T>): readonly T[];

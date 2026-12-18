@@ -108,6 +108,7 @@ export default defineModel({
 ```
 
 - `snapshot(model)` reads signal values without subscribing, visits nested enumerable fields and arrays, and skips methods. Signal contents and opaque values such as dates and maps are returned by reference. Copy mutable data if you need a historical value.
+- `snapshotAsync(result)` reads an async computed's `value`, `pending`, `settled`, `failed` and `error` together without subscribing. Use `failed` to distinguish a rejection with `undefined` from a successful empty result. The [refresh scenario](../examples/models/refresh.bombadil.ts) uses `asyncComputed` from Signals Core 1.15 and controls completion order with `requests`.
 - `record(scope, signalOrReader)` collects the values observed by an effect, starting with the initial value. You can assert that a batch only exposed the final value. The observer stops when the fixture is disposed.
 - `defineModel` registers the returned object's `Symbol.dispose` when present. For a model created inside component props, use `props: scope => ({ cart: ownModel(scope, new Cart()) })`. Register any other resource with `scope.onCleanup`. Cleanups run in reverse order, even after a failure.
 - When a component calls `useModel`, the component owns that model. The [room example](../examples/components/room.bombadil.tsx) hides a component, changes a signal and mounts it again. It checks active subscriptions while mounted and verifies that the final unmount leaves none.
