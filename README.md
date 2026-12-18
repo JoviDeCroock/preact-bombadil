@@ -92,13 +92,14 @@ test('quantity stays within bounds', async () => {
 
 ## More properties to try
 
-| Property                                                                              | Example                                                             |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| The displayed total agrees with the model after edits and clicks                      | [Cart bound to Signals](examples/components/cart-view.bombadil.tsx) |
-| The latest search owns the result even when older requests finish later               | [Out-of-order responses](examples/components/search.bombadil.tsx)   |
-| A computed total tracks all its inputs, even when only the price changes              | [Signals model](examples/models/cart.bombadil.ts)                   |
-| A batch has no intermediate effect values and disposal stops observers                | [Effects and snapshots](packages/signals/test/signals.test.ts)      |
-| Reordering preserves the identity of a click target, and portals disappear on cleanup | [Component tests](packages/preact/test/component.test.tsx)          |
+| Property                                                                 | Example                                                             |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| The displayed total agrees with the model after edits and clicks         | [Cart bound to Signals](examples/components/cart-view.bombadil.tsx) |
+| The latest search owns the result even when older requests finish later  | [Out-of-order responses](examples/components/search.bombadil.tsx)   |
+| A computed total tracks all its inputs, even when only the price changes | [Signals model](examples/models/cart.bombadil.ts)                   |
+| A batch has no intermediate effect values and disposal stops observers   | [Effects and snapshots](packages/signals/test/signals.test.ts)      |
+| A counter belongs to its item after insertion or reordering              | [Keyed list](examples/components/rows.bombadil.tsx)                 |
+| Portals disappear on cleanup                                             | [Component tests](packages/preact/test/component.test.tsx)          |
 
 Read the [scenario guide](docs/scenarios.md) for action inputs, callbacks, request ordering and model lifetimes. See [running and debugging](docs/running.md) for CLI flags, limits and failure artifacts.
 
