@@ -13,11 +13,13 @@ The build produces four archives in `.bombadil/packages/`. Copy them into a `ven
 
 ## pnpm
 
-In the consumer's `pnpm-workspace.yaml`, merge the local core path into `overrides`. The path is relative to that workspace root.
+In the consumer's `pnpm-workspace.yaml`, merge the local core path into `overrides`. The path is relative to that workspace root. The CLI uses esbuild for browser fixtures. With pnpm 11, allow its installation script if your project hasn't already done so.
 
 ```yaml
 overrides:
   '@preact-bombadil/core': file:./vendor/preact-bombadil-core-0.0.0.tgz
+allowBuilds:
+  esbuild: true
 ```
 
 Run the following from the app root. Keep the project's existing compatible versions of Vitest, jsdom and Signals Core if installed.
