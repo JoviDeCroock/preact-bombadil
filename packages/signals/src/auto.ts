@@ -35,6 +35,11 @@ type Commands<M> = {
 export type AutoModelOptions<M extends object> = {
   create: (scope: Scope) => Awaitable<M>;
   observe?: (model: M) => Json;
+  /** Start these commands without blocking the next action on their returned promise. */
+  background?: readonly (keyof Methods<NoInfer<M>>)[];
+  actionTimeoutMs?: number;
+  /** Require explicit domains even for zero-arity wrappers, using [[]] for no arguments. */
+  explicitInputs?: boolean;
   when?: Partial<Record<keyof Methods<M>, (model: M) => boolean>>;
   properties?: Record<string, Property<M>>;
   settle?: (model: M) => Awaitable<unknown>;
@@ -98,20 +103,23 @@ export function autoModel<M extends object>(options: AutoModelOptions<M>) {
     Object.entries(options.inputs ?? {})
   );
   const when = new Map<string, (model: M) => boolean>(Object.entries(options.when ?? {}));
+  const background = new Set<string>(options.background);
+  const errors = new WeakMap<object, unknown>();
   return defineModel<M, Commands<M>>({
     create,
+    actionTimeoutMs: options.actionTimeoutMs,
     settle,
     observe: options.observe,
     actions(model) {
       const discovered = methods(model);
-      for (const key of [...inputs.keys(), ...when.keys()]) {
+      for (const key of [...inputs.keys(), ...when.keys(), ...background]) {
         if (!discovered.has(key)) throw new Error('Unknown model method: ' + key);
       }
       const actions: ActionMap = Object.create(null);
       for (const [name, method] of discovered) {
         const source = inputs.get(name);
         if (source === false) continue;
-        if (source === undefined && method.length)
+        if (source === undefined && (method.length || options.explicitInputs))
           throw new Error('Provide inputs.' + name + ' or set it to false');
         const enabled = when.get(name);
         if (enabled && !enabled(model)) continue;
@@ -125,14 +133,20 @@ export function autoModel<M extends object>(options: AutoModelOptions<M>) {
           throw new Error(
             'Expected a non-empty list of argument tuples for inputs.' + name
           );
-        actions[name] = domain
-          ? choose(domain, args => Reflect.apply(method, model, args))
-          : () => Reflect.apply(method, model, []);
+        const run = (args: readonly unknown[]) => {
+          const result = Reflect.apply(method, model, args);
+          if (!background.has(name)) return result;
+          void Promise.resolve(result).catch(error => errors.set(model, error));
+        };
+        actions[name] = domain ? choose(domain, run) : () => run([]);
       }
       return actions as Commands<M>;
     },
     properties: {
-      signalsHealthy: model => inspect(model, allowNonFinite),
+      signalsHealthy: model => {
+        if (errors.has(model)) throw errors.get(model);
+        return inspect(model, allowNonFinite);
+      },
       ...properties
     }
   });

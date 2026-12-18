@@ -1,5 +1,5 @@
 import { type Step } from './actions.js';
-import { Violation } from './errors.js';
+import { InvalidStep, Violation } from './errors.js';
 import { usingSession, type Scenario } from './scenario.js';
 
 export interface CheckOptions {
@@ -69,7 +69,35 @@ export async function minimize(
   kind?: string
 ): Promise<Violation> {
   count(maxShrinks, 'maxShrinks', 0);
-  let failure = await confirm(scenario, property, steps, kind);
+  const initial = await confirm(scenario, property, steps, kind);
+  const failure = await reduceTrace(initial, maxShrinks, async candidate => {
+    try {
+      await usingSession(
+        () => scenario.open(),
+        async session => {
+          for (const step of candidate) {
+            try {
+              await session.step(step);
+            } catch (error) {
+              // Deleting a send can disable a later response. Only the shrink
+              // search may omit it. The resulting trace must still replay strictly.
+              if (!(error instanceof InvalidStep)) throw error;
+            }
+          }
+        }
+      );
+    } catch (error) {
+      if (error instanceof Violation) return error;
+    }
+  });
+  return confirm(scenario, property, failure.steps, failure.kind);
+}
+
+/** Shared reduction budget and failure identity for in-process and browser replays. */
+export async function reduceTrace<
+  F extends Pick<Violation, 'property' | 'kind' | 'steps'>
+>(initial: F, maxShrinks: number, probe: (steps: Step[]) => Promise<F | undefined>) {
+  let failure = initial;
   let granularity = 2;
   let attempts = 0;
   while (failure.steps.length > 1 && attempts < maxShrinks) {
@@ -79,18 +107,14 @@ export async function minimize(
     for (let i = 0; i < current.length && attempts < maxShrinks; i += size) {
       const candidate = current.slice(0, i).concat(current.slice(i + size));
       attempts++;
-      try {
-        await scenario.replay(candidate);
-      } catch (error) {
-        // Removing an earlier action can invalidate a later query, change the
-        // failure, or make the property itself throw instead of returning false.
-        if (
-          !(error instanceof Violation) ||
-          error.property !== property ||
-          error.kind !== failure.kind
-        )
-          continue;
-        failure = error;
+      const found = await probe(candidate);
+      if (
+        found &&
+        found.property === initial.property &&
+        found.kind === initial.kind &&
+        found.steps.length < current.length
+      ) {
+        failure = found;
         granularity = Math.max(2, granularity - 1);
         reduced = true;
         break;
@@ -100,7 +124,7 @@ export async function minimize(
     if (size === 1) break;
     granularity = Math.min(current.length, granularity * 2);
   }
-  return confirm(scenario, property, failure.steps, failure.kind);
+  return failure;
 }
 
 function annotate(error: unknown, seed: number, run: number): never {

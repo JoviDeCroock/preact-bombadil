@@ -211,3 +211,31 @@ it('records callback arguments without losing the return value', () => {
   square.clear();
   expect(square.calls).toEqual([]);
 });
+
+it('offers only the first summary subtree in a collapsed details element', async () => {
+  const scenario = defineComponent({
+    render: () => (
+      <details>
+        <summary>
+          <span>Open</span>
+        </summary>
+        <summary>Other</summary>
+        <button>Inner</button>
+      </details>
+    ),
+    actions: ({ click, screen }) => ({
+      open: click(screen.getByText('Open')),
+      other: click(screen.getByText('Other')),
+      inner: click(screen.getByText('Inner'))
+    }),
+    properties: { ok: () => true }
+  });
+  const session = await scenario.open();
+  try {
+    expect(session.offers().map(o => o.step)).toEqual(['open']);
+    await session.step('open');
+    expect(session.offers().map(o => o.step)).toContain('inner');
+  } finally {
+    await session.dispose();
+  }
+});

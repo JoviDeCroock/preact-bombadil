@@ -2,6 +2,7 @@ import { effect, untracked, type ReadonlySignal } from '@preact/signals-core';
 import {
   afterMicrotasks,
   copyJson,
+  pendingRequests,
   type Json,
   defineScenario,
   type Awaitable,
@@ -69,13 +70,28 @@ export function defineModel<T extends object, A extends ActionMap = ActionMap>({
   return Object.assign(defineScenario(definition), { definition });
 }
 
-// For comparing independently constructed models, project only exposed signals.
+// Project signals, JSON leaves and explicit request queues without invoking application getters.
 // The general snapshot() helper also retains unrelated fixture data by reference.
 function observeSignals(model: object): Json {
   const result: Record<string, Json> = Object.create(null);
   const seen = new Set<object>();
   function walk(value: unknown, path: string) {
+    if (
+      value === null ||
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
+    ) {
+      result[path] = value;
+      return;
+    }
     if (!value || typeof value !== 'object' || seen.has(value)) return;
+    const pending = pendingRequests(value);
+    if (pending) {
+      result[path + '.pending'] = copyJson(pending);
+      return;
+    }
+    if (Array.isArray(value)) result[path + '.length'] = value.length;
     seen.add(value);
     if ('peek' in value && 'value' in value && typeof value.peek === 'function') {
       const current = value.peek();

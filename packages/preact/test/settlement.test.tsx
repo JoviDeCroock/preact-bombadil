@@ -73,3 +73,14 @@ it('associates a rejected async click handler with its action and restores proce
   });
   expect(process.listenerCount('unhandledRejection')).toBe(count);
 });
+
+it('restores Preact scheduling after timing out inside act', async () => {
+  const scenario = defineComponent({
+    actionTimeoutMs: 30,
+    render: () => <button>Ready</button>,
+    actions: () => ({ hang: () => new Promise(() => {}) }),
+    properties: { ok: () => true }
+  });
+  await expect(scenario.replay(['hang'])).rejects.toThrow('Timed out');
+  await scenario.replay([]);
+});

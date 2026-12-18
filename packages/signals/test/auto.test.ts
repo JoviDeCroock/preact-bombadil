@@ -1,6 +1,12 @@
 import { expect, it, vi } from 'vitest';
 import { computed, createModel, signal } from '@preact/signals-core';
-import { autoModel, catalog, check } from '@preact-bombadil/signals';
+import {
+  autoModel,
+  catalog,
+  check,
+  requests,
+  defineModel
+} from '@preact-bombadil/signals';
 
 const Counter = createModel(() => {
   const count = signal(0);
@@ -157,4 +163,56 @@ it('requires explicit projections for non-JSON data only when observed', async (
   await expect(catalog(scenario)).rejects.toThrow('Signal ids needs a JSON projection');
   const projected = autoModel({ create, observe: m => [...m.ids.peek()] });
   expect((await catalog(projected)).states[0]?.snapshot).toEqual([1]);
+});
+
+it('starts background loads and checks rejections when another action responds', async () => {
+  const scenario = autoModel({
+    create() {
+      const api = requests<string, string>();
+      const value = signal('');
+      return {
+        value,
+        async load() {
+          value.value = await api.send('query');
+        },
+        respond() {
+          api.resolve(1, 'done');
+        },
+        fail() {
+          api.reject(1, new Error('offline'));
+        }
+      };
+    },
+    background: ['load'],
+    properties: { ok: m => m.value.value !== 'done' }
+  });
+  await expect(scenario.replay(['load', 'respond'])).rejects.toMatchObject({
+    property: 'ok'
+  });
+  await expect(scenario.replay(['load', 'fail'])).rejects.toThrow('offline');
+});
+
+it('can require explicit domains for methods whose arity was erased', async () => {
+  const scenario = autoModel({
+    create: () => new Counter(),
+    explicitInputs: true,
+    inputs: { set: false, fail: false }
+  });
+  await expect(scenario.replay(['increment'])).rejects.toThrow('inputs.increment');
+});
+
+it('catalogues plain state and outstanding requests even with identical offers', async () => {
+  const scenario = defineModel({
+    create: () => ({ api: requests<string, string>(), active: false, view: signal(0) }),
+    actions: m => ({
+      toggle: () => {
+        m.active = !m.active;
+      },
+      send: () => {
+        if (!m.api.pending.length) void m.api.send('x');
+      }
+    }),
+    properties: { ok: () => true }
+  });
+  expect((await catalog(scenario)).states).toHaveLength(4);
 });

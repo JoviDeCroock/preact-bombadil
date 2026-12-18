@@ -1,6 +1,13 @@
 import type { Step } from './actions.js';
 
 function location(steps: readonly Step[]) {
+  if (steps.length > 3)
+    return (
+      'at step ' +
+      steps.length +
+      '\n' +
+      steps.map((step, i) => '  ' + (i + 1) + '. ' + JSON.stringify(step)).join('\n')
+    );
   return steps.length ? 'after ' + JSON.stringify(steps) : 'at setup';
 }
 

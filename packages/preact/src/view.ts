@@ -129,6 +129,7 @@ export function defineModelView<M extends object>(
   // Run after the reference tree's cleanup, including on the last transition.
   if (controls) properties.observationsArePure = ctx => ctx.props.paired!.unchanged();
   return defineComponent<Props>({
+    actionTimeoutMs: definition.actionTimeoutMs,
     props: async scope => {
       const model = await definition.setup(scope);
       if (!controls) return { model };

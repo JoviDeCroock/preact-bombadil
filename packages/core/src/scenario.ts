@@ -1,3 +1,4 @@
+import { trackRequests } from './requests.js';
 import { Violation, ScenarioError, InvalidStep, disposeAfter } from './errors.js';
 import {
   available,
@@ -11,6 +12,10 @@ import {
   type Json
 } from './actions.js';
 
+// The watchdog must keep ticking when a fixture installs fake timers.
+const schedule = globalThis.setTimeout.bind(globalThis);
+const cancel = globalThis.clearTimeout.bind(globalThis);
+
 export interface Scope {
   /** Runs in reverse registration order even if setup or a property fails. */
   onCleanup(dispose: () => Awaitable<unknown>): void;
@@ -21,6 +26,8 @@ export type Property<T> = (context: T) => Awaitable<boolean | string>;
 export interface Rules<T, A extends ActionMap = ActionMap> {
   /** Deterministic state projection for cataloguing or comparing independent fixtures. */
   observe?: (context: T) => Json;
+  /** Maximum wait for an action or settle hook in milliseconds (default 5000). */
+  actionTimeoutMs?: number;
   actions: (context: T) => A;
   /** Return true to pass, false or a diagnostic string to fail. */
   properties: Record<string, Property<T>>;
@@ -66,6 +73,9 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
   definition: Definition<T, A>
 ): Scenario<StepsFor<A>> {
   const { setup, actions, settle, perform = run => run() } = definition;
+  const timeout = definition.actionTimeoutMs ?? 5000;
+  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2147483647)
+    throw new RangeError('actionTimeoutMs must be a positive 32-bit integer');
   const checks = Object.entries(definition.properties);
   if (!checks.length) throw new Error('Provide at least one property');
   const properties = checks.map(([name]) => name);
@@ -79,6 +89,39 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
     let closed = false;
     let busy = false;
     const steps: Step[] = [];
+    const queues = new Set<() => number[]>();
+    async function bounded(phase: string, run: () => Awaitable<unknown>) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const result = trackRequests(queues, run);
+        if (!result || typeof (result as PromiseLike<unknown>).then !== 'function')
+          return;
+        await Promise.race([
+          result,
+          new Promise<never>((_, reject) => {
+            timer = schedule(() => {
+              const ids = Array.from(queues).flatMap(get => get().map(id => '#' + id));
+              const hint = ids.length ? ' Pending requests: ' + ids.join(', ') + '.' : '';
+              reject(
+                new ScenarioError(
+                  phase,
+                  steps.slice(),
+                  new Error(
+                    'Timed out after ' +
+                      timeout +
+                      'ms.' +
+                      hint +
+                      ' If another action must respond, start the request without awaiting it or use autoModel background.'
+                  )
+                )
+              );
+            }, timeout);
+          })
+        ]);
+      } finally {
+        if (timer !== undefined) cancel(timer);
+      }
+    }
     async function dispose() {
       if (closed) return;
       if (busy) throw new Error('Wait for the previous action before disposing');
@@ -100,16 +143,24 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
     }
 
     try {
-      const context = await setup({
-        onCleanup(fn) {
-          if (closed) throw new Error('Scenario already disposed');
-          cleanup.push(fn);
-        }
-      });
+      const context = await trackRequests(queues, () =>
+        setup({
+          onCleanup(fn) {
+            if (closed) throw new Error('Scenario already disposed');
+            cleanup.push(fn);
+          }
+        })
+      );
       async function verify() {
         try {
-          await settle?.(context, steps.length ? copyStep(steps.at(-1)!) : undefined);
+          if (settle)
+            await perform(() =>
+              bounded('Settle', () =>
+                settle(context, steps.length ? copyStep(steps.at(-1)!) : undefined)
+              )
+            );
         } catch (error) {
+          if (error instanceof ScenarioError) throw error;
           throw new ScenarioError('Settle', steps.slice(), error);
         }
         for (const [name, check] of checks) {
@@ -171,11 +222,14 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
           steps.push(step);
           try {
             try {
-              await perform(async () => {
-                if (native) await native.complete;
-                else await choice.run();
-              });
+              const name = typeof step === 'string' ? step : step[0];
+              await perform(() =>
+                bounded('Action ' + JSON.stringify(name), () =>
+                  native ? native.complete : choice.run()
+                )
+              );
             } catch (error) {
+              if (error instanceof ScenarioError) throw error;
               // Keep a render, handler or model exception reproducible. Shrinking
               // must not trade it for another crash in an unrelated action.
               const action = typeof step === 'string' ? step : step[0];

@@ -73,10 +73,7 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
     perform: interaction,
     // Effects can start new promise chains when act flushes a render, including
     // the very first mount. Flush their updates before reading any property.
-    settle: (fixture, step) =>
-      interaction(async () => {
-        await settle?.(fixture, step);
-      }),
+    settle: (fixture, step) => settle?.(fixture, step),
     async setup(scope) {
       let props: P = initialProps ? await initialProps(scope) : ({} as P);
       const root = document.createElement('div');
@@ -106,6 +103,13 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
         if (style.visibility !== 'visible' || style.pointerEvents === 'none')
           return false;
         for (let node: Element | null = target; node; node = node.parentElement) {
+          if (
+            node.localName === 'details' &&
+            !node.hasAttribute('open') &&
+            node !== target &&
+            !node.querySelector(':scope > summary')?.contains(target)
+          )
+            return false;
           if (getComputedStyle(node).display === 'none') return false;
         }
         return { target, run: () => user.click(target) };

@@ -1,13 +1,43 @@
-/** Replace a single-argument async dependency with requests the scenario can finish in any order. */
-export function requests<Input, Output>() {
+// Capture queues created during setup or used by an action. Never keep global
+// context across an await (independent model checks can run concurrently).
+type Pending = () => number[];
+let current: Set<Pending> | undefined;
+export function trackRequests<T>(queues: Set<Pending>, run: () => T): T {
+  const previous = current;
+  current = queues;
+  try {
+    return run();
+  } finally {
+    current = previous;
+  }
+}
+
+const queue = Symbol.for('preact-bombadil.requests');
+export function pendingRequests(value: object) {
+  if (Object.hasOwn(value, queue))
+    return (value as { pending: readonly unknown[] }).pending;
+}
+
+/** Replace an async dependency with requests the scenario can finish in any order. */
+export function requests<Input, Output>(
+  options: {
+    /** Stable response identity, e.g. route and account, independent of send order. */
+    lane?: (input: Input) => string;
+    /** Capture the server's state synchronously, before returning to the caller. */
+    onSend?: (input: Input, id: number) => void;
+  } = {}
+) {
   const waiting = new Map<
     number,
     {
       input: Input;
+      lane: string;
       resolve: (value: Output) => void;
       reject: (reason: unknown) => void;
     }
   >();
+  const ids = () => Array.from(waiting.keys());
+  current?.add(ids);
   let nextId = 1;
   function take(id: number) {
     const entry = waiting.get(id);
@@ -15,14 +45,31 @@ export function requests<Input, Output>() {
     waiting.delete(id);
     return entry;
   }
-  return {
+  const api = {
     send(input: Input): Promise<Output> {
+      current?.add(ids);
       return new Promise((resolve, reject) => {
-        waiting.set(nextId++, { input, resolve, reject });
+        const id = nextId++;
+        const lane = options.lane?.(input) ?? 'default';
+        waiting.set(id, { input, lane, resolve, reject });
+        try {
+          options.onSend?.(input, id);
+        } catch (error) {
+          waiting.delete(id);
+          reject(error);
+        }
       });
     },
     get pending() {
       return Array.from(waiting, ([id, { input }]) => ({ id, input }));
+    },
+    get lanes() {
+      return Array.from(new Set(Array.from(waiting.values(), item => item.lane)));
+    },
+    oldest(lane: string) {
+      for (const [id, entry] of waiting)
+        if (entry.lane === lane) return { id, input: entry.input };
+      throw new Error('No pending request in lane ' + lane);
     },
     resolve(id: number, value: Output) {
       take(id).resolve(value);
@@ -31,4 +78,5 @@ export function requests<Input, Output>() {
       take(id).reject(reason);
     }
   };
+  return Object.defineProperty(api, queue, { value: true });
 }
