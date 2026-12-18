@@ -126,7 +126,7 @@ test('scrolls to a label and counts the forwarded checkbox activation once', t =
     });
   `
   );
-  const { read, log } = explore(0, '4s');
+  const { read, log } = explore(0, '10s');
   const report = read('report.json');
   assert.equal(report.phase, 'ready');
   assert.ok(report.actions > 1);
@@ -150,7 +150,7 @@ test('rejects native form submissions that reload the page', t => {
     });
   `
   );
-  const { log } = explore(1, '5s');
+  const { log } = explore(1, '12s');
   assert.match(log, /reloaded the page/);
   assert.ok(!existsSync(regression));
 });

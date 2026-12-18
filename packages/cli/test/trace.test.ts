@@ -21,4 +21,11 @@ it('reads the versioned report from a Bombadil trace snapshot', () => {
   expect(readReport(line)).toEqual(report);
   expect(readReport(line.replace('preact-bombadil/1', 'unknown/2'))).toBeUndefined();
   expect(readReport('{}')).toBeUndefined();
+  const last = readReport(line);
+  const timeout = JSON.stringify({ action: null, error: { kind: 'time_limit' } });
+  expect(readReport(timeout, last)).toEqual(report);
+  expect(readReport(timeout)).toBeUndefined();
+  // A new document without the fixture is not a time-limit marker.
+  expect(readReport('{"metadata":{"snapshots":[]}}', last)).toBeUndefined();
+  expect(readReport('{"error":{"kind":"driver"}}', last)).toBeUndefined();
 });

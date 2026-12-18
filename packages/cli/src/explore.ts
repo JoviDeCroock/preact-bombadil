@@ -60,8 +60,11 @@ async function fixture(file: string, dir: string, plan?: readonly Step[]) {
   return [pathToFileURL(html).href, spec];
 }
 
-export function readReport(line: string): Report | undefined {
+export function readReport(line: string, previous?: Report): Report | undefined {
   const state = JSON.parse(line);
+  // Bombadil may append a time-limit marker instead of a final state.
+  // Only that marker can preserve a preceding, fully captured observation.
+  if (!state.metadata && state.error?.kind === 'time_limit') return previous;
   const snapshot = state.metadata?.snapshots?.find(
     (cell: { name: string }) => cell.name === 'report'
   );
@@ -82,11 +85,11 @@ async function traceReport(trace: string) {
   for await (const line of createInterface({ input: child.stdout })) {
     // A navigation can replace the fixture with a page that has no bridge.
     // Never accept the last *previous* report as evidence of a clean finish.
-    if (line.trim()) report = readReport(line);
+    if (line.trim()) report = readReport(line, report);
   }
   if ((await done) !== 0 || !report)
     throw new Error(
-      'No scenario in the final browser state. Check navigation, the fixture and browser errors.'
+      'No scenario in the final browser state. Check navigation and browser errors, or increase --time-limit if Chrome was still starting.'
     );
   return report;
 }
