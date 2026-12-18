@@ -21,17 +21,20 @@ export async function install(
     replayEnvironment: 'jsdom',
     actions: 0,
     clicks: 0,
+    presses: 0,
     offered: Object.create(null),
     hits: Object.create(null),
     phase: 'busy'
   };
   let session: Session;
   let forwardingTo: HTMLElement | null = null;
+  const keys = new Map<number, Step>();
   const targets = new Map<Element, Step>();
   const driver: Driver = {
     report,
     weights: {},
     commands: [],
+    keys: [],
     targets: [],
     async execute(encoded) {
       if (report.phase !== 'ready' || !driver.commands.includes(encoded)) {
@@ -67,6 +70,7 @@ export async function install(
   function ready() {
     if (report.phase === 'error' || report.phase === 'failed') return;
     targets.clear();
+    keys.clear();
     driver.commands = [];
     const offers = session.offers();
     if (plan && skipUnavailable) {
@@ -81,7 +85,11 @@ export async function install(
       if (expected !== undefined && JSON.stringify(step) !== expected) continue;
       offered.add(actionName(step));
       if (target === undefined) driver.commands.push(JSON.stringify(step));
-      else {
+      else if (typeof target === 'number') {
+        if (keys.has(target))
+          throw new Error('Give each key one action: ' + JSON.stringify(step));
+        keys.set(target, step);
+      } else {
         if (!(target instanceof Element) || !target.isConnected)
           throw new Error('Click target is detached: ' + JSON.stringify(step));
         if (targets.has(target))
@@ -91,9 +99,10 @@ export async function install(
         targets.set(target, step);
       }
     }
-    if (plan && !driver.commands.length && !targets.size)
+    if (plan && !driver.commands.length && !targets.size && !keys.size)
       throw new Error('Replay diverged at ' + expected);
     for (const name of offered) increment(report.offered, name);
+    driver.keys = Array.from(keys, ([code, step]) => ({ code, name: actionName(step) }));
     driver.targets = Array.from(targets, ([element, step]) => ({
       element,
       name: actionName(step)
@@ -101,13 +110,18 @@ export async function install(
     report.phase = 'ready';
     notify();
   }
-  async function advance(step: Step, target?: Element) {
+  async function advance(step: Step, target?: Element | number) {
     report.phase = 'busy';
     try {
       if (target) {
         // Start the step in capture so the framework batches the real handler.
         // Verification must wait until the event has finished propagating.
-        const complete = new Promise<void>(resolve => setTimeout(resolve, 0));
+        const complete = new Promise<void>(resolve => {
+          const finish = () => setTimeout(resolve, 0);
+          if (typeof target === 'number')
+            window.addEventListener('keyup', finish, { once: true, capture: true });
+          else finish();
+        });
         await session.step(step, { target, complete });
       } else {
         await session.step(step);
@@ -127,7 +141,8 @@ export async function install(
     }
     function record() {
       report.actions++;
-      if (target) report.clicks++;
+      if (typeof target === 'number') report.presses++;
+      else if (target) report.clicks++;
       increment(report.hits, actionName(step));
     }
   }
@@ -144,6 +159,23 @@ export async function install(
       if (!event.defaultPrevented) fail(event.reason);
     }, 0);
   });
+  window.addEventListener(
+    'keydown',
+    event => {
+      if (!event.isTrusted) return;
+      const step = keys.get(event.keyCode);
+      if (step !== undefined && report.phase === 'ready') {
+        void advance(step, event.keyCode);
+      } else {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        fail(
+          new Error('Unexpected native key outside an available action: ' + event.keyCode)
+        );
+      }
+    },
+    true
+  );
   window.addEventListener(
     'click',
     event => {

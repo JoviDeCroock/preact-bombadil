@@ -37,6 +37,18 @@ export {
   type Step
 } from '@preact-bombadil/core';
 
+// Keys with browser default behavior that do not synthesize a click.
+const keys = {
+  Escape: 27,
+  Tab: 9,
+  ArrowLeft: 37,
+  ArrowUp: 38,
+  ArrowRight: 39,
+  ArrowDown: 40,
+  Home: 36,
+  End: 35
+} as const;
+
 export interface Fixture<P extends object> {
   readonly root: HTMLDivElement;
   readonly screen: ReturnType<typeof within>;
@@ -46,6 +58,7 @@ export interface Fixture<P extends object> {
   setProps(patch: Partial<P>): void;
   unmount(): void;
   remount(): void;
+  press(key: keyof typeof keys): Interaction;
   click(target: Element | null): Interaction | false;
   clickEach<const V extends Json>(
     ids: readonly V[],
@@ -127,6 +140,10 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
         user,
         unmount,
         click,
+        press(key) {
+          if (!Object.hasOwn(keys, key)) throw new Error('Unsupported key: ' + key);
+          return { target: keys[key], run: () => user.keyboard('{' + key + '}') };
+        },
         get mounted() {
           return mounted;
         },

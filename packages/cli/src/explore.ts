@@ -154,6 +154,7 @@ export async function explore(
   console.log(
     `${actions} action${actions === 1 ? '' : 's'}, including ${clicks} native click${clicks === 1 ? '' : 's'}`
   );
+  if (report.presses) console.log('Native key presses: ' + report.presses);
   const missed = Object.keys(report.offered).filter(
     name => !Object.hasOwn(report.hits, name)
   );

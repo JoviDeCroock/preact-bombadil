@@ -6,6 +6,7 @@ export interface Report {
   replayEnvironment: Scenario['environment'];
   actions: number;
   clicks: number;
+  presses: number;
   offered: Record<string, number>;
   hits: Record<string, number>;
   phase: 'busy' | 'ready' | 'failed' | 'error';
@@ -16,6 +17,7 @@ export interface Report {
 export interface Driver {
   report: Report;
   weights: Readonly<Record<string, number>>;
+  keys: { name: string; code: number }[];
   commands: string[];
   targets: { element: Element; name: string; revealed?: boolean }[];
   execute(step: string): Promise<void>;

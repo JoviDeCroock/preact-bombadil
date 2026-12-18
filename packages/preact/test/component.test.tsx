@@ -239,3 +239,17 @@ it('offers only the first summary subtree in a collapsed details element', async
     await session.dispose();
   }
 });
+
+it('replays a press through the active element in jsdom', async () => {
+  const keys: string[] = [];
+  const scenario = defineComponent({
+    render: () => <input onKeyDown={event => keys.push(event.key)} />,
+    actions: ({ root, press }) => ({
+      focus: () => root.querySelector('input')!.focus(),
+      dismiss: press('Escape')
+    }),
+    properties: { ok: () => true }
+  });
+  await scenario.replay(['focus', 'dismiss']);
+  expect(keys).toEqual(['Escape']);
+});

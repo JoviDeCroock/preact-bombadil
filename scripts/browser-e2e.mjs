@@ -296,3 +296,24 @@ test('reduces a browser-only trace and strictly replays the shorter finding', as
     ['open']
   );
 });
+
+test('press Escape uses native dialog dismissal in Chrome', t => {
+  const { scenario, explore } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      render:()=> <dialog>Panel</dialog>,
+      actions:({root,press})=>{
+        const node=root.querySelector('dialog');
+        return node.open ? {dismiss:press('Escape')} : {open:()=>{node.showModal();node.dataset.shown='yes'}};
+      },
+      properties:{staysOpen:({root})=>!root.firstChild.dataset.shown||root.firstChild.open}
+    });
+  `
+  );
+  const { read } = explore();
+  assert.equal(read('report.json').presses, 1);
+  assert.deepEqual(read('replay/report.json').failure.steps, ['open', 'dismiss']);
+});
