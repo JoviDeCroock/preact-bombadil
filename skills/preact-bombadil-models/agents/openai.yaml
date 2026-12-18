@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Explore Signals models'
+  short_description: 'Find Signals model bugs with preact-bombadil'
+  default_prompt: 'Use $preact-bombadil-models to exercise this Signals model and check its invariants.'
