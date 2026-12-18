@@ -1,0 +1,22 @@
+{
+  "name": "preact-bombadil-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.3.0",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "typecheck": "tsc -p tsconfig.tests.json",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "verify": "pnpm build && pnpm typecheck && pnpm test && prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
