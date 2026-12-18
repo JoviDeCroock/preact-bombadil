@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile, mkdtemp, rm, rename } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runLogged, detached, completion } from './process.js';
 import { build } from 'esbuild';
-import type { Step } from '@preact-bombadil/core';
+import { reduceTrace, type Step } from '@preact-bombadil/core';
 import type { Report } from './protocol.js';
 
 const require = createRequire(import.meta.url);
@@ -23,14 +23,19 @@ function bombadil() {
   return bin;
 }
 
-async function fixture(file: string, dir: string, plan?: readonly Step[]) {
+async function fixture(
+  file: string,
+  dir: string,
+  plan?: readonly Step[],
+  skipUnavailable = false
+) {
   const bridge = fileURLToPath(new URL('./browser.js', import.meta.url));
   const result = await build({
     stdin: {
       contents: `
         import {install} from ${JSON.stringify(bridge)};
         const load = () => import(${JSON.stringify(resolve(file))}).then(module => module.default);
-        install(load,${plan ? 'JSON.parse(' + JSON.stringify(JSON.stringify(plan)) + ')' : 'undefined'});
+        install(load,${plan ? 'JSON.parse(' + JSON.stringify(JSON.stringify(plan)) + ')' : 'undefined'},${skipUnavailable});
       `,
       resolveDir: process.cwd()
     },
@@ -108,10 +113,15 @@ async function traceReport(trace: string) {
 export async function explore(
   dir: string,
   file: string,
-  options: { timeLimit: string; headed: boolean; plan?: readonly Step[] }
+  options: {
+    timeLimit: string;
+    headed: boolean;
+    plan?: readonly Step[];
+    skipUnavailable?: boolean;
+  }
 ) {
   const trace = join(dir, 'trace.bin');
-  const fixtureArgs = await fixture(file, dir, options.plan);
+  const fixtureArgs = await fixture(file, dir, options.plan, options.skipUnavailable);
   const args = [
     'browser',
     'test',
@@ -171,4 +181,37 @@ export async function confirmInBrowser(
     found.kind === failure.kind &&
     JSON.stringify(found.steps) === JSON.stringify(failure.steps)
   );
+}
+
+/** Minimize using actual browser actions when the replay host lacks a DOM API. */
+export async function minimizeInBrowser(
+  dir: string,
+  file: string,
+  original: NonNullable<Report['failure']>,
+  headed: boolean,
+  maxShrinks = 200
+) {
+  const best = await reduceTrace(original, maxShrinks, async plan => {
+    const temp = await mkdtemp(join(dir, 'candidate-'));
+    try {
+      const report = await explore(temp, file, {
+        timeLimit: '30s',
+        headed,
+        plan,
+        skipUnavailable: true
+      });
+      return report.failure;
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
+  });
+  if (await confirmInBrowser(dir, file, best, headed)) {
+    if (best.steps.length < original.steps.length)
+      console.log(`Reduced ${original.steps.length} actions to ${best.steps.length}.`);
+    return best;
+  }
+  if (best === original) return;
+  // Preserve the divergent candidate for diagnosis and retry the full trace.
+  await rename(join(dir, 'replay'), join(dir, 'divergent'));
+  if (await confirmInBrowser(dir, file, original, headed)) return original;
 }

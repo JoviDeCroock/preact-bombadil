@@ -232,3 +232,67 @@ test('pairs trusted clicks with reference commands even when the real handler do
   writeFileSync(scenario, source.replace('onClick={undefined}', 'onClick={m.add}'));
   run(0, vitest, 'run', regression);
 });
+
+test('a jsdom dialog gap keeps a confirmed Chrome finding without emitting a broken test', t => {
+  const { scenario, explore, regression } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      render:()=> <dialog>Open</dialog>,
+      actions:({root})=>({
+        open:()=>root.querySelector('dialog').showModal()
+      }),
+      properties:{closed:({root})=>!root.querySelector('dialog').open}
+    });
+  `
+  );
+  const { log, read } = explore();
+  assert.equal(read('report.json').environment, 'chrome');
+  assert.equal(read('verification.json').status, 'environment');
+  assert.deepEqual(read('replay/report.json').failure.steps, ['open']);
+  assert.match(log, /jsdom lacks HTMLDialogElement.showModal/);
+  assert.match(log, /Confirmed in Chrome only/);
+  assert.doesNotMatch(log, /shared state/);
+  assert.ok(!existsSync(regression));
+});
+
+test('reduces a browser-only trace and strictly replays the shorter finding', async t => {
+  const { minimizeInBrowser } = await import('../packages/cli/dist/explore.js');
+  const { dirname, join } = await import('node:path');
+  const { readFileSync } = await import('node:fs');
+  const { scenario } = workspace(t);
+  const dir = dirname(scenario);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      render:()=> <dialog>Panel</dialog>,
+      actions:({root})=>({
+        extra:()=>{},
+        open:()=>root.querySelector('dialog').showModal()
+      }),
+      properties:{closed:({root})=>!root.querySelector('dialog').open}
+    });
+  `
+  );
+  const result = await minimizeInBrowser(
+    dir,
+    scenario,
+    {
+      steps: ['extra', 'open'],
+      property: 'closed',
+      kind: 'predicate',
+      message: 'original'
+    },
+    false,
+    1
+  );
+  assert.deepEqual(result.steps, ['open']);
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(dir, 'replay', 'report.json'), 'utf8')).failure.steps,
+    ['open']
+  );
+});

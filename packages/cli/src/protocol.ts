@@ -2,7 +2,8 @@ import type { Scenario, Step } from '@preact-bombadil/core';
 
 export interface Report {
   protocol: 'preact-bombadil/1';
-  environment: Scenario['environment'];
+  environment: 'chrome';
+  replayEnvironment: Scenario['environment'];
   actions: number;
   clicks: number;
   offered: Record<string, number>;

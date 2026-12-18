@@ -22,7 +22,7 @@ export {
   type Session,
   type Scenario
 } from './scenario.js';
-export { Violation, ScenarioError, InvalidStep } from './errors.js';
+export { Violation, ScenarioError, InvalidStep, EnvironmentError } from './errors.js';
 export * from './check.js';
 export * from './catalog.js';
 export { requests, pendingRequests } from './requests.js';

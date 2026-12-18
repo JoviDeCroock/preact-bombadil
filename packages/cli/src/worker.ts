@@ -1,5 +1,8 @@
 import {
   check,
+  EnvironmentError,
+  ScenarioError,
+  type Step,
   catalog,
   type CatalogOptions,
   confirm,
@@ -32,6 +35,7 @@ export type Task =
   | { kind: 'replay'; failure: Failure }
   | { kind: 'check'; options: CheckOptions };
 export type Verdict =
+  | { status: 'environment'; reason: string; steps: readonly Step[] }
   | ({ status: 'catalog' } & Awaited<ReturnType<typeof catalog>>)
   | ({ status: 'passed' } & Awaited<ReturnType<typeof check>>)
   | ({ status: 'failed'; failure: Failure } & Evidence)
@@ -88,6 +92,10 @@ export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict>
     }
     return { status: 'failed', failure: describe(failure), ...evidence(failure) };
   } catch (error) {
+    const cause = error instanceof Unconfirmed ? error.cause : error;
+    if (cause instanceof ScenarioError && cause.cause instanceof EnvironmentError) {
+      return { status: 'environment', reason: cause.cause.message, steps: cause.steps };
+    }
     if (!(error instanceof Unconfirmed)) throw error;
     return {
       status: 'unconfirmed',

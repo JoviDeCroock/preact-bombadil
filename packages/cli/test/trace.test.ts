@@ -8,7 +8,8 @@ it('reads the versioned report from a Bombadil trace snapshot', () => {
     clicks: 1,
     offered: { save: 2 },
     hits: { save: 1 },
-    environment: 'jsdom'
+    environment: 'chrome',
+    replayEnvironment: 'jsdom'
   };
   const line = JSON.stringify({
     metadata: {

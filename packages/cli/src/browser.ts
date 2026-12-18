@@ -10,10 +10,15 @@ function increment(counts: Record<string, number>, name: string) {
 }
 
 /** Bundled into the page. Only the fixture can map a browser interaction to a semantic step. */
-export async function install(load: () => Promise<Scenario>, plan?: readonly Step[]) {
+export async function install(
+  load: () => Promise<Scenario>,
+  plan?: readonly Step[],
+  skipUnavailable = false
+) {
   const report: Report = {
     protocol: 'preact-bombadil/1',
-    environment: 'jsdom',
+    environment: 'chrome',
+    replayEnvironment: 'jsdom',
     actions: 0,
     clicks: 0,
     offered: Object.create(null),
@@ -57,15 +62,21 @@ export async function install(load: () => Promise<Scenario>, plan?: readonly Ste
     }
     notify();
   }
+  let cursor = 0;
   function ready() {
     if (report.phase === 'error' || report.phase === 'failed') return;
     targets.clear();
     driver.commands = [];
-    if (plan && plan.length === report.actions)
+    const offers = session.offers();
+    if (plan && skipUnavailable) {
+      const enabled = new Set(offers.map(o => JSON.stringify(o.step)));
+      while (cursor < plan.length && !enabled.has(JSON.stringify(plan[cursor]))) cursor++;
+    }
+    if (plan && plan.length === cursor)
       throw new Error('Replay finished without a violation');
-    const expected = plan && JSON.stringify(plan[report.actions]);
+    const expected = plan && JSON.stringify(plan[cursor++]);
     const offered = new Set<string>();
-    for (const { step, target } of session.offers()) {
+    for (const { step, target } of offers) {
       if (expected !== undefined && JSON.stringify(step) !== expected) continue;
       offered.add(actionName(step));
       if (target === undefined) driver.commands.push(JSON.stringify(step));
@@ -172,7 +183,7 @@ export async function install(load: () => Promise<Scenario>, plan?: readonly Ste
     const scenario = await load();
     if (typeof scenario?.open !== 'function')
       throw new Error('Expected the scenario module to default-export a scenario');
-    report.environment = scenario.environment;
+    report.replayEnvironment = scenario.environment;
     session = await scenario.open();
     ready();
   } catch (error) {

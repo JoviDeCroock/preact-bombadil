@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runVitest, writeRegression } from './regression.js';
-import { explore, confirmInBrowser } from './explore.js';
+import { explore, confirmInBrowser, minimizeInBrowser } from './explore.js';
 import type { Scenario } from '@preact-bombadil/core';
 import type { Task } from './worker.js';
 import type { Report } from './protocol.js';
@@ -122,7 +122,7 @@ async function main() {
       requireCoverage(report.hits);
       return console.log('No property violations found.');
     }
-    environment = report.environment;
+    environment = report.replayEnvironment;
     task = { kind: 'verify', failure: report.failure, maxShrinks };
     console.log(
       `Checking "${report.failure.property}" in Vitest and minimizing the trace…`
@@ -177,6 +177,32 @@ async function main() {
     return console.log(
       `Passed ${runs} run${runs === 1 ? '' : 's'} and ${actions} action${actions === 1 ? '' : 's'} with seed ${seed}.`
     );
+  }
+  if (verdict.status === 'environment') {
+    if (task.kind !== 'verify') throw new Error(verdict.reason);
+    console.warn(verdict.reason);
+    console.log('Minimizing this browser-only finding in Chrome…');
+    process.exitCode = 2;
+    const found = await minimizeInBrowser(
+      dir,
+      file,
+      task.failure,
+      !!values.headed,
+      maxShrinks
+    );
+    if (!found) {
+      console.error(
+        'Could not reproduce the original finding in Chrome. No test written.',
+        task.failure.message
+      );
+      return;
+    }
+    console.error(found.message);
+    console.log(
+      'Confirmed in Chrome only. No test written. See ' +
+        join(dir, 'replay', 'report.json')
+    );
+    return;
   }
   process.exitCode = 2;
   if (verdict.status === 'unconfirmed') {

@@ -308,3 +308,23 @@ test(
     assert.match(run(0, vitest, 'run', join(cwd, entry)), /skipped/);
   }
 );
+
+test('classifies a missing popover API as an environment error', t => {
+  const { scenario, check, regression } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      render:()=> <div popover="auto">Menu</div>,
+      actions:({root})=>({open:()=>root.firstElementChild.showPopover()}),
+      properties:{ok:()=>true}
+    });
+  `
+  );
+  const { log, read, artifacts } = check(1, scenario, '--dom');
+  assert.match(log, /jsdom lacks HTMLElement.showPopover.*explore.*polyfill/);
+  assert.deepEqual(read('verification.json').steps, ['open']);
+  assert.ok(!existsSync(regression));
+  assert.ok(!existsSync(join(artifacts, 'regression.ts')));
+});

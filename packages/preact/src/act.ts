@@ -1,6 +1,36 @@
 import { options } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterMicrotasks } from '@preact-bombadil/core';
+import { afterMicrotasks, EnvironmentError } from '@preact-bombadil/core';
+
+// Only diagnose known missing methods. A TypeError inside a polyfill or an
+// unrelated close() call must still produce a normal action failure.
+export function classifyHostError(error: unknown) {
+  if (
+    !(error instanceof Error) ||
+    error.name !== 'TypeError' ||
+    !/jsdom/i.test(window.navigator.userAgent)
+  )
+    return error;
+  const method =
+    /\.(showModal|close|showPopover|hidePopover|togglePopover) is not a function$/.exec(
+      error.message
+    )?.[1];
+  if (!method) return error;
+  const dialog = method === 'showModal' || method === 'close';
+  if (method === 'close' && !document.querySelector('dialog')) return error;
+  const prototype = dialog
+    ? window.HTMLDialogElement.prototype
+    : window.HTMLElement.prototype;
+  if (typeof Reflect.get(prototype, method) === 'function') return error;
+  return new EnvironmentError(
+    'jsdom lacks ' +
+      (dialog ? 'HTMLDialogElement.' : 'HTMLElement.') +
+      method +
+      '(). Use explore in Chrome or install a polyfill in Vitest setup. ' +
+      error.message,
+    { cause: error }
+  );
+}
 
 // act() installs global schedulers and treats overlapping calls as nested.
 // An independent interaction must never be verified before someone else's flush.
@@ -62,6 +92,8 @@ export async function interaction(run: () => Promise<void>) {
       await afterMicrotasks();
     });
     if (errors.length) throw errors[0];
+  } catch (error) {
+    throw classifyHostError(error);
   } finally {
     window.removeEventListener('error', onError, true);
     window.removeEventListener('unhandledrejection', onRejection, true);

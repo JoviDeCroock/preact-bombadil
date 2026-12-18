@@ -32,6 +32,11 @@ export class Violation extends Error {
   }
 }
 
+/** A missing capability of the test host, not a component counterexample. */
+export class EnvironmentError extends Error {
+  readonly name = 'EnvironmentError';
+}
+
 /** A broken fixture must not be mistaken for an invariant counterexample. */
 export class ScenarioError extends Error {
   readonly name = 'ScenarioError';

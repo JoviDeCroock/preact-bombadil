@@ -1,5 +1,11 @@
 import { trackRequests } from './requests.js';
-import { Violation, ScenarioError, InvalidStep, disposeAfter } from './errors.js';
+import {
+  Violation,
+  ScenarioError,
+  InvalidStep,
+  EnvironmentError,
+  disposeAfter
+} from './errors.js';
 import {
   available,
   copyJson,
@@ -229,6 +235,8 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
                 )
               );
             } catch (error) {
+              if (error instanceof EnvironmentError)
+                throw new ScenarioError('Environment', steps.slice(), error);
               if (error instanceof ScenarioError) throw error;
               // Keep a render, handler or model exception reproducible. Shrinking
               // must not trade it for another crash in an unrelated action.

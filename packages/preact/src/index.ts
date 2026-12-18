@@ -1,4 +1,4 @@
-import { interaction } from './act.js';
+import { interaction, classifyHostError } from './act.js';
 import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import { within } from '@testing-library/dom';
@@ -115,7 +115,11 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
         return { target, run: () => user.click(target) };
       }
       scope.onCleanup(() => act(unmount));
-      await act(mount);
+      try {
+        await act(mount);
+      } catch (error) {
+        throw classifyHostError(error);
+      }
       return {
         root,
         screen,

@@ -30,7 +30,7 @@ function literal(step: Step) {
 export function regressionSource(
   file: string,
   test: string,
-  environment: Report['environment'],
+  environment: Report['replayEnvironment'],
   failure: Failure
 ) {
   const { property, steps } = failure;
@@ -54,7 +54,7 @@ test(${JSON.stringify(name + ' · ' + property)}, async () => {
 export async function runVitest(
   dir: string,
   file: string,
-  environment: Report['environment'],
+  environment: Report['replayEnvironment'],
   task: Task
 ): Promise<Verdict> {
   const id = randomUUID();
@@ -132,7 +132,7 @@ async function formatRegression(file: string, test: string, source: string) {
 export async function writeRegression(
   file: string,
   test: string,
-  environment: Report['environment'],
+  environment: Report['replayEnvironment'],
   failure: Failure
 ) {
   await mkdir(dirname(test), { recursive: true });

@@ -84,3 +84,38 @@ it('restores Preact scheduling after timing out inside act', async () => {
   await expect(scenario.replay(['hang'])).rejects.toThrow('Timed out');
   await scenario.replay([]);
 });
+
+it('keeps unrelated type errors and errors in installed polyfills as action failures', async () => {
+  const scenario = defineComponent({
+    render: () => <button>Ready</button>,
+    actions: () => ({
+      close: () => {
+        throw new TypeError('service.close is not a function');
+      },
+      open: () => {
+        throw new TypeError('panel.showModal is not a function');
+      }
+    }),
+    properties: { ok: () => true }
+  });
+  await expect(scenario.replay(['close'])).rejects.toMatchObject({
+    property: 'noActionErrors'
+  });
+  const descriptor = Object.getOwnPropertyDescriptor(
+    HTMLDialogElement.prototype,
+    'showModal'
+  );
+  try {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value() {}
+    });
+    await expect(scenario.replay(['open'])).rejects.toMatchObject({
+      property: 'noActionErrors'
+    });
+  } finally {
+    if (descriptor)
+      Object.defineProperty(HTMLDialogElement.prototype, 'showModal', descriptor);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  }
+});
