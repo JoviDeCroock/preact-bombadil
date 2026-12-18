@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import { check } from 'preact-bombadil';
-import search from './search.bombadil.js';
-import broken from './search-bug.bombadil.js';
+import search, { searchScenario } from './search.bombadil.js';
 
 it('replays a late response without real timers or network requests', async () => {
+  const broken = searchScenario(false);
   const steps = [
     ['search', 'pre'],
     ['search', 'preact'],

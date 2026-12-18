@@ -1,12 +1,114 @@
 # preact-bombadil
 
-Property-based tests for the components and state you write with Preact. Describe what a user can do and what must stay true. Keep a short failing interaction as a Vitest test.
+Test the Preact components and Signals models you write. Describe the actions a user or parent can take and the properties that should hold after every step. When exploration finds a bug, keep the short interaction as a Vitest regression.
 
-This private workspace targets Node.js 22.12.0+ and pnpm 11.3.0. No packages are published.
+Consider a quantity picker with a disabled Add button at the limit. What happens when a parent **lowers the limit after the user clicks Add**? The explorer can find that interaction and generate a test like this one.
 
-## Design
+```ts
+// @vitest-environment jsdom
+import { test } from 'vitest';
+import scenario from './quantity.bombadil.js';
 
-- Model interactions as named actions with concrete, serializable inputs. Verify properties on mount and after each completed action.
-- Run the same scenario in a browser with [Bombadil](https://antithesishq.github.io/bombadil/) or directly in a test. Replay from a fresh fixture and clean it up on every path.
-- Keep signals and models usable in Node without requiring a DOM or a browser binary.
-- Preserve failures as reviewable test source that can run without the explorer.
+test('quantity · withinLimit', async () => {
+  await scenario.replay(['add', ['setLimit', 0]], { property: 'withinLimit' });
+});
+```
+
+The test imports your scenario and checks the same properties. It runs with Vitest and jsdom, without Chrome, a server, Bombadil or a saved browser trace.
+
+## Try it locally
+
+This is a private pnpm workspace. The packages are unpublished. Use Node 22.12+ on the 22.x line or Node 24, and pnpm 11.3.0.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm verify
+```
+
+Run a repeatable check of a [cart model](examples/models/cart.bombadil.ts) in Node.
+
+```sh
+pnpm bombadil check examples/models/cart.bombadil.ts --seed 12 --runs 200 --steps 50
+```
+
+Now try the [broken cart](examples/models/cart-bug.bombadil.ts). It reads the price with `peek()` inside a computed total. With seed 12, 13 actions shrink to a single price change, `["updatePrice", 125]`. The total stays at 300 cents.
+
+```sh
+pnpm bombadil check examples/models/cart-bug.bombadil.ts --seed 12
+```
+
+A finding exits with code 2. Open the reported run directory to see the verified `regression.ts` preview. The preview filename keeps deliberate bugs out of your normal test run.
+
+## Explore in Chrome
+
+[**Bombadil**](https://antithesishq.github.io/bombadil/) drives real clicks in Chrome. The pinned browser driver supports Apple silicon and Linux x64 or arm64. Install Chrome locally. Use `--headed` to watch a run.
+
+```sh
+pnpm bombadil explore examples/components/quantity-bug.bombadil.tsx \
+  --time-limit 10s --write-test examples/components/quantity-bug.test.ts
+```
+
+If the run finds the bug, the CLI checks the shorter trace in a fresh Vitest process and again in Chrome. If Chrome needs the original steps, it tries those too. Browser-only findings keep their evidence and exit 2 without writing a misleading test. Existing test files are preserved.
+
+Run the new test with `pnpm exec vitest run examples/components/quantity-bug.test.ts`. It should fail. Switch `quantityScenario(false)` to `quantityScenario(true)` in [the broken fixture](examples/components/quantity-bug.bombadil.tsx) to try the fix and rerun. The [checked-in regression](examples/components/quantity.regression.test.ts) already exercises the fixed component.
+
+## Write a scenario
+
+Default-export a scenario from a module such as `quantity.bombadil.tsx`. Create fresh props on every attempt. Actions are evaluated against the current UI and each property runs on mount and after every action.
+
+```tsx
+import { choose, defineComponent } from 'preact-bombadil';
+import { Quantity } from './Quantity.js';
+
+export default defineComponent({
+  props: () => ({ max: 3 }),
+  render: props => <Quantity {...props} />,
+  actions: ({ screen, click, setProps }) => ({
+    add: click(screen.getByRole('button', { name: 'Add' })),
+    remove: click(screen.getByRole('button', { name: 'Remove' })),
+    setLimit: choose([0, 1, 3], max => setProps({ max }))
+  }),
+  properties: {
+    withinLimit({ screen, props }) {
+      const count = Number(screen.getByRole('status').textContent);
+      return count <= props.max || `Count ${count} exceeds limit ${props.max}`;
+    }
+  }
+});
+```
+
+The [complete example](examples/components/quantity.bombadil.tsx) includes a component. You can also explore directly in a test. Use the jsdom environment for components and the default Node environment for models.
+
+```ts
+// @vitest-environment jsdom
+import { test } from 'vitest';
+import { check } from 'preact-bombadil';
+import scenario from './quantity.bombadil.js';
+
+test('quantity stays within bounds', async () => {
+  await check(scenario, { seed: 42, runs: 5, steps: 10, requireActions: ['add'] });
+});
+```
+
+## More properties to try
+
+| Property                                                                              | Example                                                             |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| The displayed total agrees with the model after edits and clicks                      | [Cart bound to Signals](examples/components/cart-view.bombadil.tsx) |
+| The latest search owns the result even when older requests finish later               | [Out-of-order responses](examples/components/search.bombadil.tsx)   |
+| A computed total tracks all its inputs, even when only the price changes              | [Signals model](examples/models/cart.bombadil.ts)                   |
+| A batch has no intermediate effect values and disposal stops observers                | [Effects and snapshots](packages/signals/test/signals.test.ts)      |
+| Reordering preserves the identity of a click target, and portals disappear on cleanup | [Component tests](packages/preact/test/component.test.tsx)          |
+
+Read the [scenario guide](docs/scenarios.md) for action inputs, callbacks, request ordering and model lifetimes. See [running and debugging](docs/running.md) for CLI flags, limits and failure artifacts.
+
+## Workspace
+
+| Package                                      | Responsibility                                                         |
+| -------------------------------------------- | ---------------------------------------------------------------------- |
+| [preact-bombadil](packages/preact)           | Mount components, query the DOM, change props and flush Preact updates |
+| [@preact-bombadil/signals](packages/signals) | Exercise Signals and `createModel` stores in Node or with a view       |
+| [@preact-bombadil/core](packages/core)       | Describe actions, check properties, minimize failures and replay steps |
+| [@preact-bombadil/cli](packages/cli)         | Drive Chrome with Bombadil and produce confirmed Vitest tests          |
+
+Run `pnpm verify` for the build, type checks, Vitest suite and formatting. Run `pnpm test:cli` for real CLI checks and `pnpm test:browser` for Chrome end-to-end coverage. All examples import the built packages, so run `pnpm build` after source changes when using the CLI directly.

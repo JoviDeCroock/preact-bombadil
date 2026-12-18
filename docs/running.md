@@ -1,0 +1,62 @@
+# Running and debugging
+
+Run commands from the workspace root after `pnpm install --frozen-lockfile` and `pnpm build`. Use a default-exported scenario in a module that can be imported without running any tests.
+
+## Choose a runner
+
+| Goal                           | Command                                                                                              |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Check a Signals model in Node  | `pnpm bombadil check examples/models/cart.bombadil.ts --seed 12`                                     |
+| Explore a component in jsdom   | `pnpm bombadil check examples/components/cart-view.bombadil.tsx --dom --runs 5 --steps 10 --seed 27` |
+| Exercise real clicks in Chrome | `pnpm bombadil explore examples/components/cart-view.bombadil.tsx --time-limit 10s`                  |
+| Watch an async bug in Chrome   | `pnpm bombadil explore examples/components/search-bug.bombadil.tsx --headed`                         |
+
+`check` uses Vitest to load the scenario. It defaults to 25 fresh fixtures, up to 30 actions each, and a random unsigned 32-bit seed. It chooses an available name and then one of its inputs. Pass `--seed`, `--runs` and `--steps` to repeat the search. Reproducibility requires the same scenario, action ordering, runner version and deterministic inputs. Component tests need jsdom and the project's JSX transform configured for Preact. For plain JSX files, `/** @jsxImportSource preact */` works in this workspace.
+
+In code, `await check(scenario, { seed: 12, runs: 50, steps: 20 })` returns `{ seed, runs, actions, hits }`. A run with no available actions can terminate early. A campaign that executes zero actions raises an error. Add `requireActions: ['remove', 'updatePrice']` to require coverage of specific actions across the whole campaign. Set `maxShrinks` to bound the number of candidate replays, with a default of 200.
+
+`explore` bundles the fixture with esbuild and runs [Bombadil](https://antithesishq.github.io/bombadil/) against a local file in Chrome. It defaults to 10 seconds, headless. Declared click actions use native, hit-tested browser input. The driver can scroll a target into view. Commands such as prop changes, request resolution and calls to `user.keyboard` run inside the page. A browser run reports how many native clicks it performed and warns about offered action names that it never exercised.
+
+## Turn a finding into a regression
+
+Both commands accept `--out <directory>` and `--write-test <path.test.ts>`. For example, this deliberately failing model produces a Node test.
+
+```sh
+pnpm bombadil check examples/models/cart-bug.bombadil.ts --seed 12 \
+  --write-test examples/models/cart-bug.test.ts
+pnpm exec vitest run examples/models/cart-bug.test.ts
+```
+
+1. The runner records action names and concrete JSON inputs up to the first failing property.
+2. The reducer tries deleting chunks of actions. It only accepts a candidate that still fails the same property with the same failure kind. Disabled actions, a different property, or a switch from returning false to throwing an exception disqualify a candidate.
+3. The CLI repeats the candidate in a fresh Vitest process. For a browser finding, it also drives those steps again in a fresh Chrome session. If the shorter trace diverges, it tries the original browser steps.
+4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. Renaming or removing the original property makes the test fail explicitly. Fix the bug and keep the test with the scenario.
+
+By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. If that path exists the CLI keeps the file intact and writes a preview instead. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
+
+| Exit code | Meaning                                                                               |
+| --------- | ------------------------------------------------------------------------------------- |
+| 0         | At least one action ran and no violation was observed within the budget               |
+| 1         | Setup, driver or execution problem, including a campaign with no completed actions    |
+| 2         | Violation found, including a finding that could not be reproduced outside the browser |
+
+## Inspect the evidence
+
+Each CLI invocation uses a new directory under `.bombadil/` or the path passed to `--out`. These files can contain application code, action inputs and screenshots. Keep them local unless you have checked their contents.
+
+| File                                       | What to look for                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------- |
+| `verification.json`, `vitest.log`          | Seeded result or reduced Vitest trace, with test runner diagnostics |
+| `confirmation/verification.json`           | Outcome of replay in a fresh Vitest process                         |
+| `report.json`, `trace.bin`, `bombadil.log` | Original browser report, Bombadil recording and driver log          |
+| `replay/report.json`                       | Independent Chrome replay of the reduced trace                      |
+| `original/`                                | Confirmation and replay evidence when the full trace was needed     |
+| `regression.ts`                            | Reviewable preview when no new test path was used                   |
+
+## Current limits
+
+- Exploration covers the actions and finite inputs you declare. A passing run gives evidence about those sequences. It cannot prove the property for every possible interaction.
+- The Chrome fixture is a standalone bundle. Application-specific Vite plugins, server routes, page navigations and real network dependencies need to be isolated or replaced. Browser exploration requires locally installed Chrome on a supported Bombadil platform.
+- Vitest simulates clicks with Testing Library. Native trust, geometry and browser default behavior may differ. The extra Chrome replay protects against a reduction that only fails in jsdom.
+- Reductions remove actions and preserve their arguments. The result can still contain redundant steps, especially when request IDs depend on earlier actions or the shrink budget runs out.
+- Keep shared state, uncontrolled timers and real network responses out of a scenario. Use the [request helper and cleanup hooks](scenarios.md) to make the order of events explicit.
