@@ -129,7 +129,10 @@ export async function explore(
     throw new Error(
       'No action completed. Check guards and the visibility of click targets.'
     );
-  console.log(`${report.actions} actions, including ${report.clicks} native clicks`);
+  const { actions, clicks } = report;
+  console.log(
+    `${actions} action${actions === 1 ? '' : 's'}, including ${clicks} native click${clicks === 1 ? '' : 's'}`
+  );
   const missed = Object.keys(report.offered).filter(
     name => !Object.hasOwn(report.hits, name)
   );

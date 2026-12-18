@@ -70,7 +70,7 @@ async function main() {
     allowPositionals: true
   });
   const [command, file] = positionals;
-  if (values.help || !command) return console.log(help);
+  if (values.help || !command || command === 'help') return console.log(help);
   if (!file || positionals.length !== 2 || (command !== 'explore' && command !== 'check'))
     throw new Error(help);
   const incompatible =
@@ -121,8 +121,9 @@ async function main() {
   const verdict = await runVitest(dir, file, environment, task);
   if (verdict.status === 'passed') {
     requireCoverage(verdict.hits);
+    const { runs, actions, seed } = verdict;
     return console.log(
-      `Passed ${verdict.runs} runs and ${verdict.actions} actions with seed ${verdict.seed}.`
+      `Passed ${runs} run${runs === 1 ? '' : 's'} and ${actions} action${actions === 1 ? '' : 's'} with seed ${seed}.`
     );
   }
   process.exitCode = 2;
