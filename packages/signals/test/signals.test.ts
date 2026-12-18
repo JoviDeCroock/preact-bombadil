@@ -39,7 +39,7 @@ it('tests model methods with no browser and stops captured effects per attempt',
     }
   });
   expect(typeof document).toBe('undefined');
-  expect(await check(scenario, { seed: 7, steps: 20, runs: 5 })).toEqual({
+  expect(await check(scenario, { seed: 7, steps: 20, runs: 5 })).toMatchObject({
     seed: 7,
     runs: 5,
     actions: 100

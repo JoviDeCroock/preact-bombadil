@@ -33,11 +33,11 @@ export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict>
       }
     } else {
       const { property, steps } = task.failure;
-      failure = await minimize(scenario, property, steps);
+      failure = await minimize(scenario, property, steps, undefined, task.failure.kind);
     }
-    const { property, steps, message } = failure;
-    await confirm(scenario, property, steps);
-    return { status: 'failed', failure: { property, steps, message } };
+    const { property, steps, message, kind } = failure;
+    await confirm(scenario, property, steps, kind);
+    return { status: 'failed', failure: { property, steps, message, kind } };
   } catch (error) {
     if (!(error instanceof Unconfirmed)) throw error;
     return {

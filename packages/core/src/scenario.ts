@@ -1,3 +1,4 @@
+import { Violation, ScenarioError, InvalidStep, disposeAfter } from './errors.js';
 import {
   available,
   copyStep,
@@ -29,29 +30,6 @@ export interface Definition<T> extends Rules<T> {
   perform?: (run: () => Promise<void>) => Promise<void>;
 }
 
-export class Violation extends Error {
-  readonly name = 'Violation';
-  constructor(
-    readonly property: string,
-    readonly steps: readonly Step[],
-    detail?: string
-  ) {
-    super(
-      `Property ${JSON.stringify(property)} failed ${steps.length ? 'after ' + JSON.stringify(steps) : 'at setup'}${detail ? '\n' + detail : ''}`
-    );
-  }
-}
-
-export class InvalidStep extends Error {
-  readonly name = 'InvalidStep';
-  constructor(
-    readonly step: Step,
-    position: number
-  ) {
-    super(`Action ${JSON.stringify(step)} is unavailable at step ${position}`);
-  }
-}
-
 export interface Session {
   offers(): Offer[];
   step(step: Step, native?: { target: unknown; complete: Promise<void> }): Promise<void>;
@@ -65,6 +43,19 @@ export interface Scenario {
   replay(steps: readonly Step[], options?: { property?: string }): Promise<void>;
 }
 
+export async function usingSession(
+  open: () => Promise<Session>,
+  run: (session: Session) => Promise<void>
+) {
+  const session = await open();
+  try {
+    await run(session);
+  } catch (error) {
+    return disposeAfter(error, session.dispose);
+  }
+  await session.dispose();
+}
+
 export function defineScenario<T>(definition: Definition<T>): Scenario {
   const { setup, actions, settle, perform = run => run() } = definition;
   const checks = Object.entries(definition.properties);
@@ -75,8 +66,10 @@ export function defineScenario<T>(definition: Definition<T>): Scenario {
     const cleanup: Array<() => Awaitable<unknown>> = [];
     let closed = false;
     let busy = false;
+    const steps: Step[] = [];
     async function dispose() {
       if (closed) return;
+      if (busy) throw new Error('Wait for the previous action before disposing');
       closed = true;
       const errors = [];
       while (cleanup.length) {
@@ -86,7 +79,12 @@ export function defineScenario<T>(definition: Definition<T>): Scenario {
           errors.push(error);
         }
       }
-      if (errors.length) throw new AggregateError(errors, 'Scenario cleanup failed');
+      if (errors.length)
+        throw new ScenarioError(
+          'Cleanup',
+          steps.slice(),
+          new AggregateError(errors, errors.map(String).join(', '))
+        );
     }
 
     try {
@@ -96,11 +94,22 @@ export function defineScenario<T>(definition: Definition<T>): Scenario {
           cleanup.push(fn);
         }
       });
-      const steps: Step[] = [];
       async function verify() {
-        await settle?.(context);
+        try {
+          await settle?.(context);
+        } catch (error) {
+          throw new ScenarioError('Settle', steps.slice(), error);
+        }
         for (const [name, check] of checks) {
-          const result = await check(context);
+          let result;
+          try {
+            result = await check(context);
+          } catch (error) {
+            const type = error instanceof Error ? error.name : typeof error;
+            throw new Violation(name, steps.slice(), String(error), 'throw:' + type, {
+              cause: error
+            });
+          }
           if (result === true) continue;
           if (result === false || typeof result === 'string') {
             throw new Violation(name, steps.slice(), result || undefined);
@@ -115,7 +124,11 @@ export function defineScenario<T>(definition: Definition<T>): Scenario {
       function choices() {
         if (closed) throw new Error('Scenario already disposed');
         if (busy) throw new Error('Wait for the previous action to complete');
-        return available(actions(context));
+        try {
+          return available(actions(context));
+        } catch (error) {
+          throw new ScenarioError('Enumerating actions', steps.slice(), error);
+        }
       }
 
       return {
@@ -135,10 +148,14 @@ export function defineScenario<T>(definition: Definition<T>): Scenario {
           busy = true;
           steps.push(step);
           try {
-            await perform(async () => {
-              if (native) await native.complete;
-              else await choice.run();
-            });
+            try {
+              await perform(async () => {
+                if (native) await native.complete;
+                else await choice.run();
+              });
+            } catch (error) {
+              throw new ScenarioError('Action', steps.slice(), error);
+            }
             await verify();
           } finally {
             busy = false;
@@ -147,8 +164,12 @@ export function defineScenario<T>(definition: Definition<T>): Scenario {
         dispose
       };
     } catch (error) {
-      await dispose();
-      throw error;
+      return disposeAfter(
+        error instanceof Violation || error instanceof ScenarioError
+          ? error
+          : new ScenarioError('Setup', [], error),
+        dispose
+      );
     }
   }
 
@@ -160,12 +181,9 @@ export function defineScenario<T>(definition: Definition<T>): Scenario {
       if (options.property !== undefined && !properties.includes(options.property)) {
         throw new Error(`Missing regression property "${options.property}"`);
       }
-      const session = await open();
-      try {
+      await usingSession(open, async session => {
         for (const step of steps) await session.step(step);
-      } finally {
-        await session.dispose();
-      }
+      });
     }
   };
 }

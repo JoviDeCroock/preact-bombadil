@@ -6,7 +6,7 @@ export interface Report {
   actions: number;
   clicks: number;
   phase: 'busy' | 'ready' | 'failed' | 'error';
-  failure?: { property: string; steps: readonly Step[]; message: string };
+  failure?: { kind: string; property: string; steps: readonly Step[]; message: string };
   error?: string;
 }
 

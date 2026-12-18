@@ -7,6 +7,15 @@ export {
   type Json,
   type Step
 } from './actions.js';
-export * from './scenario.js';
+export {
+  defineScenario,
+  type Scope,
+  type Property,
+  type Rules,
+  type Definition,
+  type Session,
+  type Scenario
+} from './scenario.js';
+export { Violation, ScenarioError, InvalidStep } from './errors.js';
 export * from './check.js';
 export { requests } from './requests.js';

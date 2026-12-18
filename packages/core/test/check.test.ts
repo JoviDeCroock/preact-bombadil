@@ -27,7 +27,7 @@ function recording() {
 it('makes the seed reproducible and respects terminal states', async () => {
   const first = recording();
   const second = recording();
-  expect(await check(first.scenario, { seed: 1, runs: 4 })).toEqual({
+  expect(await check(first.scenario, { seed: 1, runs: 4 })).toMatchObject({
     seed: 1,
     runs: 4,
     actions: 24

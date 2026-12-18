@@ -1,0 +1,59 @@
+import type { Step } from './actions.js';
+
+function location(steps: readonly Step[]) {
+  return steps.length ? 'after ' + JSON.stringify(steps) : 'at setup';
+}
+
+export class Violation extends Error {
+  readonly name = 'Violation';
+  constructor(
+    readonly property: string,
+    readonly steps: readonly Step[],
+    detail?: string,
+    readonly kind = 'predicate',
+    options?: ErrorOptions
+  ) {
+    super(
+      `Property ${JSON.stringify(property)} failed ${location(steps)}${detail ? '\n' + detail : ''}`,
+      options
+    );
+  }
+}
+
+/** A broken action/fixture must not be mistaken for an invariant counterexample. */
+export class ScenarioError extends Error {
+  readonly name = 'ScenarioError';
+  constructor(
+    readonly phase: string,
+    readonly steps: readonly Step[],
+    cause: unknown
+  ) {
+    super(`${phase} failed ${location(steps)}: ${String(cause)}`, { cause });
+  }
+}
+
+export class InvalidStep extends Error {
+  readonly name = 'InvalidStep';
+  constructor(
+    readonly step: Step,
+    position: number
+  ) {
+    super(`Action ${JSON.stringify(step)} is unavailable at step ${position}`);
+  }
+}
+
+/** Preserve the primary error and trace even if one of several cleanup handlers also failed. */
+export async function disposeAfter(
+  error: unknown,
+  dispose: () => Promise<void>
+): Promise<never> {
+  try {
+    await dispose();
+  } catch (cleanup) {
+    if (!(error instanceof Error))
+      throw new AggregateError([error, cleanup], 'Run and cleanup failed');
+    Object.assign(error, { cleanupError: cleanup });
+    error.message += '\nCleanup also failed: ' + String(cleanup);
+  }
+  throw error;
+}

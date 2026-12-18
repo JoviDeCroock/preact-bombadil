@@ -34,6 +34,7 @@ export async function install(scenario: Scenario) {
     if (error instanceof Violation) {
       report.phase = 'failed';
       report.failure = {
+        kind: error.kind,
         property: error.property,
         steps: error.steps,
         message: error.message

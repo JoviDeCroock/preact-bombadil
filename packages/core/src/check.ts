@@ -1,5 +1,6 @@
 import { type Step } from './actions.js';
-import { InvalidStep, Violation, type Scenario } from './scenario.js';
+import { Violation } from './errors.js';
+import { usingSession, type Scenario } from './scenario.js';
 
 export interface CheckOptions {
   /** Unsigned 32-bit seed. Random by default. */
@@ -10,14 +11,21 @@ export interface CheckOptions {
   steps?: number;
   /** Bound the cost of minimizing a failure. Defaults to 200 candidate replays. */
   maxShrinks?: number;
+  /** Fail if one of these actions was not exercised over the entire campaign. */
+  requireActions?: readonly string[];
 }
 
 export class Unconfirmed extends Error {
   readonly name = 'Unconfirmed';
-  constructor(property: string, cause?: unknown) {
-    super(`Could not reproduce property "${property}" with the recorded steps`, {
-      cause
-    });
+  constructor(
+    readonly property: string,
+    readonly steps: readonly Step[],
+    cause?: unknown
+  ) {
+    super(
+      `Could not reproduce property "${property}" with ${JSON.stringify(steps)}. Check for shared state or nondeterministic actions.`,
+      { cause }
+    );
   }
 }
 
@@ -31,7 +39,8 @@ function count(value: number, name: string, min = 1) {
 export async function confirm(
   scenario: Scenario,
   property: string,
-  steps: readonly Step[]
+  steps: readonly Step[],
+  kind?: string
 ): Promise<Violation> {
   try {
     await scenario.replay(steps, { property });
@@ -39,12 +48,13 @@ export async function confirm(
     if (
       error instanceof Violation &&
       error.property === property &&
-      error.steps.length === steps.length
+      error.steps.length === steps.length &&
+      (kind === undefined || error.kind === kind)
     )
       return error;
-    throw new Unconfirmed(property, error);
+    throw new Unconfirmed(property, steps, error);
   }
-  throw new Unconfirmed(property);
+  throw new Unconfirmed(property, steps);
 }
 
 /** Delta debugging over semantic actions. A divergent path or a different violation never counts. */
@@ -52,10 +62,11 @@ export async function minimize(
   scenario: Scenario,
   property: string,
   steps: readonly Step[],
-  maxShrinks = 200
+  maxShrinks = 200,
+  kind?: string
 ): Promise<Violation> {
   count(maxShrinks, 'maxShrinks', 0);
-  let failure = await confirm(scenario, property, steps);
+  let failure = await confirm(scenario, property, steps, kind);
   let granularity = 2;
   let attempts = 0;
   while (failure.steps.length > 1 && attempts < maxShrinks) {
@@ -68,9 +79,14 @@ export async function minimize(
       try {
         await scenario.replay(candidate);
       } catch (error) {
-        if (error instanceof InvalidStep) continue;
-        if (!(error instanceof Violation)) throw error;
-        if (error.property !== property) continue;
+        // Removing an earlier action can invalidate a later query, change the
+        // failure, or make the property itself throw instead of returning false.
+        if (
+          !(error instanceof Violation) ||
+          error.property !== property ||
+          error.kind !== failure.kind
+        )
+          continue;
         failure = error;
         granularity = Math.max(2, granularity - 1);
         reduced = true;
@@ -81,7 +97,15 @@ export async function minimize(
     if (size === 1) break;
     granularity = Math.min(current.length, granularity * 2);
   }
-  return confirm(scenario, property, failure.steps);
+  return confirm(scenario, property, failure.steps, failure.kind);
+}
+
+function annotate(error: unknown, seed: number, run: number): never {
+  if (error instanceof Error) {
+    Object.assign(error, { seed, run });
+    error.message += `\nSeed ${seed}, run ${run}`;
+  }
+  throw error;
 }
 
 /** Fast, deterministic exploration for models and ordinary test environments. */
@@ -91,30 +115,58 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
   const seed = count(options.seed ?? Math.floor(Math.random() * 2 ** 32), 'seed', 0);
   if (seed >= 2 ** 32) throw new RangeError('seed must be an unsigned 32-bit integer');
   const maxShrinks = count(options.maxShrinks ?? 200, 'maxShrinks', 0);
+  const hits = new Map<string, number>();
   let state = seed;
   let actions = 0;
-  for (let run = 0; run < runs; run++) {
+  function pick<V>(values: V[]) {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return values[Math.floor((state / 2 ** 32) * values.length)]!;
+  }
+  for (let run = 1; run <= runs; run++) {
     try {
-      const session = await scenario.open();
-      try {
-        for (let i = 0; i < steps; i++) {
-          const choices = session.offers();
-          if (!choices.length) break;
-          // Numerical Recipes LCG. Use high bits for small action domains.
-          state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-          const index = Math.floor((state / 2 ** 32) * choices.length);
-          await session.step(choices[index]!.step);
-          actions++;
+      await usingSession(
+        () => scenario.open(),
+        async session => {
+          for (let i = 0; i < steps; i++) {
+            // First choose a name so a large input domain cannot starve the other actions.
+            const groups = new Map<string, Step[]>();
+            for (const { step } of session.offers()) {
+              const name = typeof step === 'string' ? step : step[0];
+              if (!groups.has(name)) groups.set(name, []);
+              groups.get(name)!.push(step);
+            }
+            if (!groups.size) break;
+            const [name, variants] = pick(Array.from(groups));
+            await session.step(variants.length === 1 ? variants[0]! : pick(variants));
+            hits.set(name, (hits.get(name) ?? 0) + 1);
+            actions++;
+          }
         }
-      } finally {
-        await session.dispose();
-      }
+      );
     } catch (error) {
-      if (!(error instanceof Violation)) throw error;
-      const failure = await minimize(scenario, error.property, error.steps, maxShrinks);
-      failure.message += `\nSeed ${seed}, run ${run + 1}, reduced ${error.steps.length} actions to ${failure.steps.length}`;
-      throw failure;
+      if (!(error instanceof Violation)) annotate(error, seed, run);
+      let failure;
+      try {
+        failure = await minimize(
+          scenario,
+          error.property,
+          error.steps,
+          maxShrinks,
+          error.kind
+        );
+      } catch (divergence) {
+        if (divergence instanceof Unconfirmed)
+          Object.assign(divergence, { original: error });
+        annotate(divergence, seed, run);
+      }
+      failure.message += `\nReduced ${error.steps.length} actions to ${failure.steps.length}`;
+      annotate(failure, seed, run);
     }
   }
-  return { seed, runs, actions };
+  if (!actions)
+    throw new Error(`No actions ran with seed ${seed}. Check guards and query targets.`);
+  const missed = options.requireActions?.filter(action => !hits.has(action));
+  if (missed?.length)
+    throw new Error(`Seed ${seed} did not exercise: ${missed.join(', ')}`);
+  return { seed, runs, actions, hits: Object.fromEntries(hits) };
 }

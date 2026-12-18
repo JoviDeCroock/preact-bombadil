@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { regressionSource, writeRegression } from '../src/regression.js';
 
 const failure = {
+  kind: 'predicate',
   property: 'a "quoted" property',
   steps: ['add', ['limit', 0], ['input', 'line 1\n"line 2"']],
   message: 'detail'
