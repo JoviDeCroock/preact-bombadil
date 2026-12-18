@@ -39,6 +39,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/preact
 
+  examples/models:
+    dependencies:
+      '@preact-bombadil/signals':
+        specifier: workspace:*
+        version: link:../../packages/signals
+      '@preact/signals-core':
+        specifier: ^1.15.0
+        version: 1.15.0
+
   packages/cli:
     dependencies:
       '@antithesishq/bombadil':

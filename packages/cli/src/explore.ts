@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { copyFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runLogged } from './process.js';
 import { build } from 'esbuild';
 import type { Report } from './protocol.js';
 
@@ -88,11 +89,10 @@ async function traceReport(trace: string) {
 }
 
 export async function explore(
+  dir: string,
   file: string,
-  options: { out: string; timeLimit: string; headed: boolean }
+  options: { timeLimit: string; headed: boolean }
 ) {
-  await mkdir(options.out, { recursive: true });
-  const dir = await mkdtemp(join(options.out, 'run-'));
   const trace = join(dir, 'trace.bin');
   const fixtureArgs = await fixture(file, dir);
   const args = [
@@ -107,12 +107,7 @@ export async function explore(
   ];
   if (!options.headed) args.push('--headless');
   console.log(`Exploring ${file} for ${options.timeLimit}. Artifacts in ${dir}`);
-  const code = await new Promise<number | null>((resolve, reject) => {
-    const child = spawn(process.execPath, [bombadil(), ...args], { stdio: 'inherit' });
-    child.once('error', reject);
-    child.once('close', resolve);
-  });
-  if (code !== 0 && code !== 2) throw new Error(`Bombadil exited with code ${code}`);
+  const code = await runLogged([bombadil(), ...args], join(dir, 'bombadil.log'), [0, 2]);
   const report = await traceReport(trace);
   await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   if (report.error) throw new Error(report.error);
@@ -123,5 +118,5 @@ export async function explore(
       'No action completed. Check guards and the visibility of click targets.'
     );
   console.log(`${report.actions} actions, including ${report.clicks} native clicks`);
-  return { dir, report };
+  return report;
 }

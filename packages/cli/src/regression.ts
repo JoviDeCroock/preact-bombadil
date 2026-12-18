@@ -1,4 +1,7 @@
-import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import type { Task, Verdict } from './worker.js';
+import { runLogged } from './process.js';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -41,48 +44,31 @@ test(${JSON.stringify(name + ' · ' + property)}, async () => {
 `;
 }
 
-type Verdict =
-  { confirmed: true; failure: Failure } | { confirmed: false; reason: string };
-
-/** Run the actual scenario under Vitest. A browser failure alone cannot justify a portable test. */
-export async function verifyFailure(
+/** Run a temporary test next to the scenario, including when artifacts live outside the project. */
+export async function runVitest(
   dir: string,
   file: string,
-  report: Report
+  environment: Report['environment'],
+  task: Task
 ): Promise<Verdict> {
-  const probe = join(dir, 'verify.test.mjs');
+  const probe = join(dirname(file), `pb-${randomUUID()}.test.ts`);
   const result = resolve(dir, 'verification.json');
-  const core = require.resolve('@preact-bombadil/core');
-  const source = `// @vitest-environment ${report.environment}
+  const worker = fileURLToPath(new URL('./worker.js', import.meta.url));
+  const source = `// @vitest-environment ${environment}
 import { test } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { minimize, confirm, Unconfirmed } from ${specifier(probe, core)};
+import { evaluate } from ${specifier(probe, worker)};
 import scenario from ${specifier(probe, file)};
 
-test('minimize and confirm the same property', async () => {
-  const {property,steps} = JSON.parse(${JSON.stringify(JSON.stringify(report.failure))});
-  let result;
-  try {
-    const failure = await minimize(scenario, property, steps);
-    await confirm(scenario, property, failure.steps);
-    result = {confirmed:true, failure:{property, steps:failure.steps, message:failure.message}};
-  } catch (error) {
-    if (!(error instanceof Unconfirmed)) throw error;
-    result = {confirmed:false, reason:error.message + (error.cause ? '\\n' + String(error.cause) : '')};
-  }
-  writeFileSync(${JSON.stringify(result)}, JSON.stringify(result,null,2)+'\\n');
+test('explore and verify scenario', async () => {
+  const verdict=await evaluate(scenario, JSON.parse(${JSON.stringify(JSON.stringify(task))}));
+  writeFileSync(${JSON.stringify(result)}, JSON.stringify(verdict,null,2)+'\\n');
 }, 60000);
 `;
   await writeFile(probe, source, { flag: 'wx' });
   try {
     const bin = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
-    const code = await new Promise<number | null>((resolve, reject) => {
-      const child = spawn(process.execPath, [bin, 'run', probe], { stdio: 'inherit' });
-      child.once('error', reject);
-      child.once('close', resolve);
-    });
-    if (code !== 0)
-      throw new Error('Vitest could not verify the failure. No regression was written.');
+    await runLogged([bin, 'run', probe], join(dir, 'vitest.log'));
     return JSON.parse(await readFile(result, 'utf8'));
   } finally {
     await unlink(probe);

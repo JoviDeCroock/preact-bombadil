@@ -1,0 +1,9 @@
+{
+  "name": "@examples/models",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@preact/signals-core": "^1.15.0",
+    "@preact-bombadil/signals": "workspace:*"
+  }
+}
