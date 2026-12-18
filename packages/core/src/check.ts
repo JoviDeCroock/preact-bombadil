@@ -17,6 +17,9 @@ export interface CheckOptions {
 
 export class Unconfirmed extends Error {
   readonly name = 'Unconfirmed';
+  declare readonly run?: number;
+  declare readonly seed?: number;
+  declare readonly original?: Violation;
   constructor(
     readonly property: string,
     readonly steps: readonly Step[],

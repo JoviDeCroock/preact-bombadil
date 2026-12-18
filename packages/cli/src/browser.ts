@@ -95,7 +95,11 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
   }
 
   window.addEventListener('error', event => {
-    if (!event.defaultPrevented) fail(event.error ?? event.message);
+    // Let the component adapter attach the exception to the in-flight action.
+    // Window error listeners can run in registration order in Chrome.
+    setTimeout(() => {
+      if (!event.defaultPrevented) fail(event.error ?? event.message);
+    }, 0);
   });
   window.addEventListener('unhandledrejection', event => fail(event.reason));
   window.addEventListener(

@@ -64,6 +64,10 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
   const checks = Object.entries(definition.properties);
   if (!checks.length) throw new Error('Provide at least one property');
   const properties = checks.map(([name]) => name);
+  const noActionErrors = 'noActionErrors';
+  if (properties.includes(noActionErrors))
+    throw new Error('The property "noActionErrors" is provided automatically');
+  properties.push(noActionErrors);
 
   async function open(): Promise<Session> {
     const cleanup: Array<() => Awaitable<unknown>> = [];
@@ -157,7 +161,17 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
                 else await choice.run();
               });
             } catch (error) {
-              throw new ScenarioError('Action', steps.slice(), error);
+              // Keep a render, handler or model exception reproducible. Shrinking
+              // must not trade it for another crash in an unrelated action.
+              const action = typeof step === 'string' ? step : step[0];
+              const detail = String(error);
+              throw new Violation(
+                noActionErrors,
+                steps.slice(),
+                detail,
+                'crash:' + JSON.stringify([action, detail]),
+                { cause: error }
+              );
             }
             await verify();
           } finally {

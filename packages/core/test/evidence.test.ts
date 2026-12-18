@@ -70,7 +70,7 @@ it('keeps the original counterexample when a candidate throws instead of returni
   });
 });
 
-it('retains the action, seed, and cause when the fixture throws', async () => {
+it('retains the action, seed, and cause as a replayable crash', async () => {
   const scenario = defineScenario({
     setup: () => null,
     actions: () => ({
@@ -81,11 +81,45 @@ it('retains the action, seed, and cause when the fixture throws', async () => {
     properties: { ok: () => true }
   });
   await expect(check(scenario, { seed: 33 })).rejects.toMatchObject({
-    name: 'ScenarioError',
+    name: 'Violation',
+    property: 'noActionErrors',
     steps: ['oops'],
     seed: 33,
     run: 1,
     cause: expect.objectContaining({ message: 'event' })
+  });
+});
+
+it('does not shrink to a different crash, even in the same action', async () => {
+  const scenario = defineScenario({
+    setup: () => ({ armed: false }),
+    actions: state => ({
+      noise: () => {},
+      arm: () => (state.armed = true),
+      submit: () => {
+        throw Error(state.armed ? 'failed to save' : 'missing field');
+      }
+    }),
+    properties: { ok: () => true }
+  });
+  const crash = await minimize(scenario, 'noActionErrors', ['noise', 'arm', 'submit']);
+  expect(crash.steps).toEqual(['arm', 'submit']);
+  expect(crash.message).toContain('failed to save');
+});
+
+it('still reports a broken action query as a fixture error', async () => {
+  const scenario = defineScenario({
+    setup: () => null,
+    actions: () => {
+      throw new Error('missing target');
+    },
+    properties: { ok: () => true }
+  });
+  await expect(check(scenario, { seed: 3 })).rejects.toMatchObject({
+    name: 'ScenarioError',
+    phase: 'Enumerating actions',
+    seed: 3,
+    steps: []
   });
 });
 

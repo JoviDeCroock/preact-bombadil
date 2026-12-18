@@ -6,6 +6,9 @@ function location(steps: readonly Step[]) {
 
 export class Violation extends Error {
   readonly name = 'Violation';
+  declare readonly run?: number;
+  declare readonly seed?: number;
+  declare readonly cleanupError?: Error;
   constructor(
     readonly property: string,
     readonly steps: readonly Step[],
@@ -20,7 +23,7 @@ export class Violation extends Error {
   }
 }
 
-/** A broken action/fixture must not be mistaken for an invariant counterexample. */
+/** A broken fixture must not be mistaken for an invariant counterexample. */
 export class ScenarioError extends Error {
   readonly name = 'ScenarioError';
   constructor(

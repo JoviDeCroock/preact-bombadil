@@ -78,3 +78,22 @@ test('keeps the original interaction when a shorter jsdom failure cannot happen 
   assert.match(log, /Keeping all original steps/);
   assert.match(run(1, vitest, 'run', regression), /Property "unsaved" failed/);
 });
+
+test('a crashing component handler produces a replayable regression', t => {
+  const { scenario, regression, explore } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      render: () => <button onClick={()=>{throw Error('save crashed')}}>Save</button>,
+      actions: ({screen,click}) => ({save: click(screen.getByRole('button'))}),
+      properties: {exists: ({root}) => !!root.firstChild}
+    });
+  `
+  );
+  const { read } = explore();
+  assert.equal(read('report.json').failure.property, 'noActionErrors');
+  assert.deepEqual(read('confirmation/verification.json').failure.steps, ['save']);
+  assert.match(run(1, vitest, 'run', regression), /save crashed/);
+});
