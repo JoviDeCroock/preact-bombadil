@@ -13,7 +13,7 @@ export interface Report {
 export interface Driver {
   report: Report;
   commands: string[];
-  targets: Element[];
+  targets: { element: Element; name: string }[];
   execute(step: string): Promise<void>;
 }
 

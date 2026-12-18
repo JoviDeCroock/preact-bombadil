@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runVitest, writeRegression } from './regression.js';
-import { explore } from './explore.js';
+import { explore, confirmInBrowser } from './explore.js';
 import type { Scenario } from '@preact-bombadil/core';
 import type { Task } from './worker.js';
 
@@ -85,6 +85,16 @@ async function main() {
   if (verdict.status === 'unconfirmed') {
     console.error('Unconfirmed failure. No test written.', verdict.reason);
     return;
+  }
+  if (task.kind === 'verify') {
+    console.log('Replaying the minimized interaction in Chrome…');
+    if (!(await confirmInBrowser(dir, file, verdict.failure, !!values.headed))) {
+      console.error(
+        'Minimized steps diverged in Chrome. No test written. See ' +
+          join(dir, 'replay', 'report.json')
+      );
+      return;
+    }
   }
   const test = values['write-test'] ?? join(dir, 'regression.ts');
   await writeRegression(file, test, environment, verdict.failure);

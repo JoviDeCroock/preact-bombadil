@@ -2,7 +2,7 @@ import { Violation, type Scenario, type Session, type Step } from '@preact-bomba
 import type { Driver, Report } from './protocol.js';
 
 /** Bundled into the page. Only the fixture can map a browser interaction to a semantic step. */
-export async function install(scenario: Scenario) {
+export async function install(scenario: Scenario, plan?: readonly Step[]) {
   const report: Report = {
     protocol: 'preact-bombadil/1',
     environment: scenario.environment,
@@ -50,7 +50,11 @@ export async function install(scenario: Scenario) {
     if (report.phase === 'error' || report.phase === 'failed') return;
     targets.clear();
     driver.commands = [];
+    if (plan && plan.length === report.actions)
+      throw new Error('Replay finished without a violation');
+    const expected = plan && JSON.stringify(plan[report.actions]);
     for (const { step, target } of session.offers()) {
+      if (expected !== undefined && JSON.stringify(step) !== expected) continue;
       if (target === undefined) driver.commands.push(JSON.stringify(step));
       else {
         if (!(target instanceof Element) || !target.isConnected)
@@ -62,7 +66,12 @@ export async function install(scenario: Scenario) {
         targets.set(target, step);
       }
     }
-    driver.targets = Array.from(targets.keys());
+    if (plan && !driver.commands.length && !targets.size)
+      throw new Error('Replay diverged at ' + expected);
+    driver.targets = Array.from(targets, ([element, step]) => ({
+      element,
+      name: typeof step === 'string' ? step : step[0]
+    }));
     report.phase = 'ready';
     notify();
   }
@@ -85,16 +94,25 @@ export async function install(scenario: Scenario) {
     }
   }
 
-  window.addEventListener('error', event => fail(event.error ?? event.message));
+  window.addEventListener('error', event => {
+    if (!event.defaultPrevented) fail(event.error ?? event.message);
+  });
   window.addEventListener('unhandledrejection', event => fail(event.reason));
   window.addEventListener(
     'click',
     event => {
-      if (!event.isTrusted || report.phase !== 'ready') return;
+      if (!event.isTrusted) return;
       const target = event
         .composedPath()
         .find((node): node is Element => node instanceof Element && targets.has(node));
-      if (target) void advance(targets.get(target)!, target);
+      if (target && report.phase === 'ready') {
+        void advance(targets.get(target)!, target);
+      } else {
+        // Never allow an unrelated trusted click to mutate the recorded scenario.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        fail(new Error('Unexpected native click outside an available action'));
+      }
     },
     true
   );

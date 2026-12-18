@@ -12,7 +12,8 @@
     "test": "vitest run",
     "format": "prettier --write .",
     "verify": "pnpm build && pnpm typecheck && pnpm test && prettier --check .",
-    "bombadil": "node packages/cli/bin/preact-bombadil.mjs"
+    "bombadil": "node packages/cli/bin/preact-bombadil.mjs",
+    "test:browser": "node --test scripts/browser.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

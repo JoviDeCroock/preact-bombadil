@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { copyFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runLogged } from './process.js';
 import { build } from 'esbuild';
+import type { Step } from '@preact-bombadil/core';
 import type { Report } from './protocol.js';
 
 const require = createRequire(import.meta.url);
@@ -22,11 +23,11 @@ function bombadil() {
   return bin;
 }
 
-async function fixture(file: string, dir: string) {
+async function fixture(file: string, dir: string, plan?: readonly Step[]) {
   const bridge = fileURLToPath(new URL('./browser.js', import.meta.url));
   const result = await build({
     stdin: {
-      contents: `import scenario from ${JSON.stringify(resolve(file))}; import {install} from ${JSON.stringify(bridge)}; install(scenario);`,
+      contents: `import scenario from ${JSON.stringify(resolve(file))}; import {install} from ${JSON.stringify(bridge)}; install(scenario,${plan ? 'JSON.parse(' + JSON.stringify(JSON.stringify(plan)) + ')' : 'undefined'});`,
       resolveDir: process.cwd()
     },
     define: { 'process.env.NODE_ENV': '"test"' },
@@ -91,10 +92,10 @@ async function traceReport(trace: string) {
 export async function explore(
   dir: string,
   file: string,
-  options: { timeLimit: string; headed: boolean }
+  options: { timeLimit: string; headed: boolean; plan?: readonly Step[] }
 ) {
   const trace = join(dir, 'trace.bin');
-  const fixtureArgs = await fixture(file, dir);
+  const fixtureArgs = await fixture(file, dir, options.plan);
   const args = [
     'browser',
     'test',
@@ -106,17 +107,45 @@ export async function explore(
     '--exit-on-violation'
   ];
   if (!options.headed) args.push('--headless');
-  console.log(`Exploring ${file} for ${options.timeLimit}. Artifacts in ${dir}`);
+  if (!options.plan)
+    console.log(`Exploring ${file} for ${options.timeLimit}. Artifacts in ${dir}`);
   const code = await runLogged([bombadil(), ...args], join(dir, 'bombadil.log'), [0, 2]);
   const report = await traceReport(trace);
   await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  if (options.plan) return report;
   if (report.error) throw new Error(report.error);
   if (code === 2 && !report.failure)
     throw new Error('Browser violation outside a scenario property. See the trace.');
+  if (report.phase === 'busy')
+    throw new Error(
+      'The run ended before the current action settled. Check async work or increase --time-limit.'
+    );
   if (code === 0 && !report.actions)
     throw new Error(
       'No action completed. Check guards and the visibility of click targets.'
     );
   console.log(`${report.actions} actions, including ${report.clicks} native clicks`);
   return report;
+}
+
+/** Replay only the candidate steps, retaining real hit testing in Chrome. */
+export async function confirmInBrowser(
+  dir: string,
+  file: string,
+  failure: NonNullable<Report['failure']>,
+  headed: boolean
+) {
+  const destination = join(dir, 'replay');
+  await mkdir(destination);
+  const report = await explore(destination, file, {
+    timeLimit: '30s',
+    headed,
+    plan: failure.steps
+  });
+  const found = report.failure;
+  return (
+    found?.property === failure.property &&
+    found.kind === failure.kind &&
+    JSON.stringify(found.steps) === JSON.stringify(failure.steps)
+  );
 }
