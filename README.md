@@ -16,6 +16,23 @@ test('quantity · withinLimit', async () => {
 
 The test imports your scenario and checks the same properties. It runs with Vitest and jsdom, without Chrome, a server, Bombadil or a saved browser trace.
 
+## Find a missing Signals subscription
+
+Pass a fresh store to `autoModel` to discover commands and check that exposed signals stay readable and finite. Pass the same scenario to `defineModelView` to compare a live component with a fresh render after every action.
+
+```tsx
+import { autoModel } from '@preact-bombadil/signals';
+import { defineModelView } from 'preact-bombadil';
+import { Toggle, Label } from './toggle.js';
+
+const model = autoModel({ create: () => new Toggle() });
+export default defineModelView(model, {
+  render: model => <Label on={model.on} />
+});
+```
+
+In the [runnable example](examples/components/toggle.bombadil.tsx), a single click reveals a label stuck on “Off” while the fresh render says “On”. See the [walkthrough](docs/automatic.md) for typed inputs, UI actions, comparison limits and how to save a regression with `--save`.
+
 ## Try it locally
 
 This is a private pnpm workspace. Use Node 22.12+ on the 22.x line or Node 24, and pnpm 11.3.0. To test the unpublished packages in another app, see [local installation](docs/local-install.md).

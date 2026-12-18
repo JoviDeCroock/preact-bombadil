@@ -26,7 +26,7 @@ pnpm bombadil check examples/models/cart.bombadil.ts --seed 12 \
 
 ## Turn a finding into a regression
 
-Both commands accept `--out <directory>` and `--write-test <path.test.ts>`. For example, this deliberately failing model produces a Node test.
+Both commands accept `--out <directory>`. Use `--save` to write a confirmed finding beside the scenario as `<name>.regression.test.ts`, or `--write-test <path.test.ts>` to choose another path. For example, this deliberately failing model produces a Node test.
 
 ```sh
 pnpm bombadil check examples/models/cart-bug.bombadil.ts --seed 12 \
