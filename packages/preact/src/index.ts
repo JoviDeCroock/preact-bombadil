@@ -17,6 +17,7 @@ export {
   choose,
   confirm,
   minimize,
+  requests,
   Violation,
   type Step
 } from '@preact-bombadil/core';
