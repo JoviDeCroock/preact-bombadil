@@ -6,6 +6,8 @@ it('reads the versioned report from a Bombadil trace snapshot', () => {
     phase: 'ready',
     actions: 1,
     clicks: 1,
+    offered: { save: 2 },
+    hits: { save: 1 },
     environment: 'jsdom'
   };
   const line = JSON.stringify({

@@ -97,3 +97,60 @@ test('a crashing component handler produces a replayable regression', t => {
   assert.deepEqual(read('confirmation/verification.json').failure.steps, ['save']);
   assert.match(run(1, vitest, 'run', regression), /save crashed/);
 });
+
+test('scrolls to a label and counts the forwarded checkbox activation once', t => {
+  const { scenario, explore, regression } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      props: () => ({events: []}),
+      render: ({events}) => (
+        <>
+          <div style={{height: '250vh'}} />
+          <label for="terms"><b>Accept terms</b></label>
+          <input type="checkbox" id="terms" onChange={e => events.push(e.currentTarget.checked)} />
+          <button style={{width: 0, height: 0, padding: 0, border: 0}}>Unavailable</button>
+        </>
+      ),
+      actions: ({screen,click}) => ({
+        accept: click(screen.getByText('Accept terms').closest('label')),
+        blocked: click(screen.getByRole('button'))
+      }),
+      properties: {
+        alternating: ({props,screen}) =>
+          screen.getByRole('checkbox').checked === (props.events.length % 2 === 1) &&
+          props.events.every((checked,i) => checked === (i%2 === 0))
+      }
+    });
+  `
+  );
+  const { read, log } = explore(0, '4s');
+  const report = read('report.json');
+  assert.equal(report.phase, 'ready');
+  assert.ok(report.actions > 1);
+  assert.equal(report.actions, report.clicks);
+  assert.deepEqual(report.hits, { accept: report.actions });
+  assert.ok(report.offered.blocked > 0);
+  assert.match(log, /Offered but never exercised: blocked/);
+  assert.ok(!existsSync(regression));
+});
+
+test('rejects native form submissions that reload the page', t => {
+  const { scenario, explore, regression } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      render: () => <form><button>Send</button></form>,
+      actions: ({screen,click}) => ({submit:click(screen.getByRole('button'))}),
+      properties: {ready: () => true}
+    });
+  `
+  );
+  const { log } = explore(1, '5s');
+  assert.match(log, /reloaded the page/);
+  assert.ok(!existsSync(regression));
+});

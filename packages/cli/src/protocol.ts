@@ -5,6 +5,8 @@ export interface Report {
   environment: Scenario['environment'];
   actions: number;
   clicks: number;
+  offered: Record<string, number>;
+  hits: Record<string, number>;
   phase: 'busy' | 'ready' | 'failed' | 'error';
   failure?: { kind: string; property: string; steps: readonly Step[]; message: string };
   error?: string;
@@ -13,7 +15,7 @@ export interface Report {
 export interface Driver {
   report: Report;
   commands: string[];
-  targets: { element: Element; name: string }[];
+  targets: { element: Element; name: string; revealed?: boolean }[];
   execute(step: string): Promise<void>;
 }
 

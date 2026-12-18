@@ -80,11 +80,13 @@ async function traceReport(trace: string) {
   });
   let report: Report | undefined;
   for await (const line of createInterface({ input: child.stdout })) {
-    if (line.trim()) report = readReport(line) ?? report;
+    // A navigation can replace the fixture with a page that has no bridge.
+    // Never accept the last *previous* report as evidence of a clean finish.
+    if (line.trim()) report = readReport(line);
   }
   if ((await done) !== 0 || !report)
     throw new Error(
-      'Bombadil did not capture a scenario. Check the fixture and browser errors.'
+      'No scenario in the final browser state. Check navigation, the fixture and browser errors.'
     );
   return report;
 }
@@ -125,6 +127,10 @@ export async function explore(
       'No action completed. Check guards and the visibility of click targets.'
     );
   console.log(`${report.actions} actions, including ${report.clicks} native clicks`);
+  const missed = Object.keys(report.offered).filter(
+    name => !Object.hasOwn(report.hits, name)
+  );
+  if (missed.length) console.warn('Offered but never exercised: ' + missed.join(', '));
   return report;
 }
 

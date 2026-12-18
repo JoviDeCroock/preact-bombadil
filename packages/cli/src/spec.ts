@@ -29,20 +29,40 @@ const options = extract(({ window, document }) => {
   const driver = window.__preactBombadil;
   if (!driver || driver.report.phase !== 'ready') return null;
   const clicks = [];
-  for (const { element, name } of driver.targets) {
+  const reveals = [];
+  for (const [index, { element, name, revealed }] of driver.targets.entries()) {
     const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
     const x = (Math.max(0, rect.left) + Math.min(window.innerWidth, rect.right)) / 2;
     const y = (Math.max(0, rect.top) + Math.min(window.innerHeight, rect.bottom)) / 2;
     const hit = document.elementFromPoint(x, y);
-    if (rect.width > 0 && rect.height > 0 && hit && element.contains(hit)) {
-      clicks.push({
+    if (hit && element.contains(hit)) {
+      const option = {
         name,
         click: { point: { x, y }, fingerprint: getFingerprint(element) }
-      });
+      };
+      if (revealed) return { clicks: [option], reveals: [], commands: [] };
+      clicks.push(option);
+    } else if (!revealed) {
+      reveals.push({ name, index });
     }
   }
-  return { clicks, commands: driver.commands };
+  return { clicks, reveals, commands: driver.commands };
 });
+
+// Scrolling prepares a real hit-tested click, it never dispatches a synthetic event.
+const reveal = registerCustomAction(
+  'reveal',
+  async (_document, window, index: number) => {
+    const target = window.__preactBombadil!.targets[index]!;
+    target.revealed = true;
+    target.element.scrollIntoView({
+      block: 'center',
+      inline: 'center',
+      behavior: 'instant'
+    });
+  }
+);
 
 const perform = registerCustomAction(
   'perform',
@@ -60,6 +80,7 @@ export const explore = actions(() => {
     groups.get(name)!.push(action);
   }
   for (const { name, click } of available.clicks) add(name, { Click: click });
+  for (const { name, index } of available.reveals) add(name, reveal(index));
   for (const command of available.commands) {
     const step = JSON.parse(command);
     add(typeof step === 'string' ? step : step[0], perform(command));

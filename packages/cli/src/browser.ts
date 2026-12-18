@@ -1,6 +1,14 @@
 import { Violation, type Scenario, type Session, type Step } from '@preact-bombadil/core';
 import type { Driver, Report } from './protocol.js';
 
+function actionName(step: Step) {
+  return typeof step === 'string' ? step : step[0];
+}
+
+function increment(counts: Record<string, number>, name: string) {
+  counts[name] = (counts[name] ?? 0) + 1;
+}
+
 /** Bundled into the page. Only the fixture can map a browser interaction to a semantic step. */
 export async function install(scenario: Scenario, plan?: readonly Step[]) {
   const report: Report = {
@@ -8,9 +16,12 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
     environment: scenario.environment,
     actions: 0,
     clicks: 0,
+    offered: Object.create(null),
+    hits: Object.create(null),
     phase: 'busy'
   };
   let session: Session;
+  let forwardingTo: HTMLElement | null = null;
   const targets = new Map<Element, Step>();
   const driver: Driver = {
     report,
@@ -53,8 +64,10 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
     if (plan && plan.length === report.actions)
       throw new Error('Replay finished without a violation');
     const expected = plan && JSON.stringify(plan[report.actions]);
+    const offered = new Set<string>();
     for (const { step, target } of session.offers()) {
       if (expected !== undefined && JSON.stringify(step) !== expected) continue;
+      offered.add(actionName(step));
       if (target === undefined) driver.commands.push(JSON.stringify(step));
       else {
         if (!(target instanceof Element) || !target.isConnected)
@@ -68,19 +81,18 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
     }
     if (plan && !driver.commands.length && !targets.size)
       throw new Error('Replay diverged at ' + expected);
+    for (const name of offered) increment(report.offered, name);
     driver.targets = Array.from(targets, ([element, step]) => ({
       element,
-      name: typeof step === 'string' ? step : step[0]
+      name: actionName(step)
     }));
     report.phase = 'ready';
     notify();
   }
   async function advance(step: Step, target?: Element) {
     report.phase = 'busy';
-    report.actions++;
     try {
       if (target) {
-        report.clicks++;
         // Start the step in capture so the framework batches the real handler.
         // Verification must wait until the event has finished propagating.
         const complete = new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -88,9 +100,23 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
       } else {
         await session.step(step);
       }
+    } catch (error) {
+      if (error instanceof Violation) record();
+      fail(error);
+      return;
+    } finally {
+      forwardingTo = null;
+    }
+    record();
+    try {
       ready();
     } catch (error) {
       fail(error);
+    }
+    function record() {
+      report.actions++;
+      if (target) report.clicks++;
+      increment(report.hits, actionName(step));
     }
   }
 
@@ -106,10 +132,18 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
     'click',
     event => {
       if (!event.isTrusted) return;
+      // Label activation forwards one trusted click to its associated control.
+      // It belongs to the same action, even if the control is a separate target.
+      if (forwardingTo && event.target === forwardingTo && report.phase === 'busy') {
+        forwardingTo = null;
+        return;
+      }
       const target = event
         .composedPath()
         .find((node): node is Element => node instanceof Element && targets.has(node));
       if (target && report.phase === 'ready') {
+        const label = event.composedPath().find(node => node instanceof HTMLLabelElement);
+        if (label && label.control !== event.target) forwardingTo = label.control;
         void advance(targets.get(target)!, target);
       } else {
         // Never allow an unrelated trusted click to mutate the recorded scenario.
@@ -121,6 +155,14 @@ export async function install(scenario: Scenario, plan?: readonly Step[]) {
     true
   );
   try {
+    // A native form submission can silently replace the entire file fixture.
+    // window.name survives same-context reloads and is unique to this browser run.
+    const sentinel = 'preact-bombadil:' + location.pathname;
+    if (window.name === sentinel)
+      throw new Error(
+        'Scenario reloaded the page. Handle navigation inside the fixture.'
+      );
+    window.name = sentinel;
     session = await scenario.open();
     ready();
   } catch (error) {
