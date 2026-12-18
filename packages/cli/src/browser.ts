@@ -30,6 +30,7 @@ export async function install(
   const targets = new Map<Element, Step>();
   const driver: Driver = {
     report,
+    weights: {},
     commands: [],
     targets: [],
     async execute(encoded) {
@@ -184,6 +185,7 @@ export async function install(
     if (typeof scenario?.open !== 'function')
       throw new Error('Expected the scenario module to default-export a scenario');
     report.replayEnvironment = scenario.environment;
+    driver.weights = scenario.weights ?? {};
     session = await scenario.open();
     ready();
   } catch (error) {

@@ -16,6 +16,7 @@ import type { Report } from './protocol.js';
 
 type Failure = NonNullable<Report['failure']>;
 interface Evidence {
+  hits?: Record<string, number>;
   seed?: number;
   run?: number;
   original?: Failure;
@@ -90,7 +91,12 @@ export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict>
         task.failure.kind
       );
     }
-    return { status: 'failed', failure: describe(failure), ...evidence(failure) };
+    return {
+      status: 'failed',
+      hits: failure.hits,
+      failure: describe(failure),
+      ...evidence(failure)
+    };
   } catch (error) {
     const cause = error instanceof Unconfirmed ? error.cause : error;
     if (cause instanceof ScenarioError && cause.cause instanceof EnvironmentError) {

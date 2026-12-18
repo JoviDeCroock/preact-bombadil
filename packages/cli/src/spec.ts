@@ -28,6 +28,7 @@ export const propertiesHold = always(() => {
 const options = extract(({ window, document }) => {
   const driver = window.__preactBombadil;
   if (!driver || driver.report.phase !== 'ready') return null;
+  const weights = driver.weights;
   const clicks = [];
   const reveals = [];
   for (const [index, { element, name, revealed }] of driver.targets.entries()) {
@@ -41,13 +42,13 @@ const options = extract(({ window, document }) => {
         name,
         click: { point: { x, y }, fingerprint: getFingerprint(element) }
       };
-      if (revealed) return { clicks: [option], reveals: [], commands: [] };
+      if (revealed) return { weights, clicks: [option], reveals: [], commands: [] };
       clicks.push(option);
     } else if (!revealed) {
       reveals.push({ name, index });
     }
   }
-  return { clicks, reveals, commands: driver.commands };
+  return { weights, clicks, reveals, commands: driver.commands };
 });
 
 // Scrolling prepares a real hit-tested click, it never dispatches a synthetic event.
@@ -87,8 +88,8 @@ export const explore = actions(() => {
   }
   if (!groups.size) return ['Wait'];
   return branch(
-    Array.from(groups.values(), group => [
-      1,
+    Array.from(groups, ([name, group]) => [
+      Object.hasOwn(available.weights, name) ? available.weights[name]! : 1,
       branch(group.map(action => [1, leaf(action)]))
     ])
   );

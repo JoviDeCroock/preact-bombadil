@@ -130,6 +130,7 @@ export function defineModelView<M extends object>(
   if (controls) properties.observationsArePure = ctx => ctx.props.paired!.unchanged();
   return defineComponent<Props>({
     actionTimeoutMs: definition.actionTimeoutMs,
+    weights: definition.weights,
     props: async scope => {
       const model = await definition.setup(scope);
       if (!controls) return { model };

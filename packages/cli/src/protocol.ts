@@ -15,6 +15,7 @@ export interface Report {
 
 export interface Driver {
   report: Report;
+  weights: Readonly<Record<string, number>>;
   commands: string[];
   targets: { element: Element; name: string; revealed?: boolean }[];
   execute(step: string): Promise<void>;

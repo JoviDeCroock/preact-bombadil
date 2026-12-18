@@ -145,9 +145,20 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
   const hits = new Map<string, number>();
   let state = seed;
   let actions = 0;
-  function pick<V>(values: V[]) {
+  function random() {
     state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return values[Math.floor((state / 2 ** 32) * values.length)]!;
+    return state / 2 ** 32;
+  }
+  const weights = new Map(Object.entries(scenario.weights ?? {}));
+  function pickGroup(groups: Map<string, Step[]>) {
+    let total = 0;
+    for (const name of groups.keys()) total += weights.get(name) ?? 1;
+    let index = random() * total;
+    for (const entry of groups) {
+      index -= weights.get(entry[0]) ?? 1;
+      if (index < 0) return entry;
+    }
+    throw new Error('No action available');
   }
   for (let run = 1; run <= runs; run++) {
     try {
@@ -163,9 +174,13 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
               groups.get(name)!.push(step);
             }
             if (!groups.size) break;
-            const [name, variants] = pick(Array.from(groups));
-            await session.step(variants.length === 1 ? variants[0]! : pick(variants));
+            const [name, variants] = pickGroup(groups);
             hits.set(name, (hits.get(name) ?? 0) + 1);
+            await session.step(
+              variants.length === 1
+                ? variants[0]!
+                : variants[Math.floor(random() * variants.length)]!
+            );
             actions++;
           }
         }
@@ -186,7 +201,7 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
           Object.assign(divergence, { original: error });
         annotate(divergence, seed, run);
       }
-      Object.assign(failure, { original: error });
+      Object.assign(failure, { original: error, hits: Object.fromEntries(hits) });
       if (failure.steps.length < error.steps.length)
         failure.message += `\nReduced ${error.steps.length} actions to ${failure.steps.length}`;
       annotate(failure, seed, run);

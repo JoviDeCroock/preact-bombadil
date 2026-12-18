@@ -38,6 +38,7 @@ export type AutoModelOptions<M extends object> = {
   /** Start these commands without blocking the next action on their returned promise. */
   background?: readonly (keyof Methods<NoInfer<M>>)[];
   actionTimeoutMs?: number;
+  weights?: Readonly<Record<string, number>>;
   /** Require explicit domains even for zero-arity wrappers, using [[]] for no arguments. */
   explicitInputs?: boolean;
   when?: Partial<Record<keyof Methods<M>, (model: M) => boolean>>;
@@ -108,6 +109,7 @@ export function autoModel<M extends object>(options: AutoModelOptions<M>) {
   return defineModel<M, Commands<M>>({
     create,
     actionTimeoutMs: options.actionTimeoutMs,
+    weights: options.weights,
     settle,
     observe: options.observe,
     actions(model) {

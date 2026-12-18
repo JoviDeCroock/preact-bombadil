@@ -14,6 +14,7 @@ function location(steps: readonly Step[]) {
 export class Violation extends Error {
   readonly name = 'Violation';
   declare readonly run?: number;
+  declare readonly hits?: Record<string, number>;
   declare readonly seed?: number;
   /** The unreduced observation from a seeded check, before any replay. */
   declare readonly original?: Violation;

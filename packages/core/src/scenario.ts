@@ -34,6 +34,8 @@ export interface Rules<T, A extends ActionMap = ActionMap> {
   observe?: (context: T) => Json;
   /** Maximum wait for an action or settle hook in milliseconds (default 5000). */
   actionTimeoutMs?: number;
+  /** Relative positive integer weights by action name. Unlisted actions weigh one. */
+  weights?: Readonly<Record<string, number>>;
   actions: (context: T) => A;
   /** Return true to pass, false or a diagnostic string to fail. */
   properties: Record<string, Property<T>>;
@@ -57,6 +59,7 @@ export interface Session {
 
 export interface Scenario<S extends Step = Step> {
   readonly environment: 'node' | 'jsdom';
+  readonly weights?: Readonly<Record<string, number>>;
   readonly properties: readonly string[];
   open(): Promise<Session>;
   replay(steps: readonly S[], options?: { property?: string }): Promise<void>;
@@ -82,6 +85,11 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
   const timeout = definition.actionTimeoutMs ?? 5000;
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2147483647)
     throw new RangeError('actionTimeoutMs must be a positive 32-bit integer');
+  const weights = Object.freeze({ ...definition.weights });
+  for (const [name, weight] of Object.entries(weights)) {
+    if (!Number.isSafeInteger(weight) || weight < 1 || weight > 2147483647)
+      throw new RangeError('Expected a positive integer weight for ' + name);
+  }
   const checks = Object.entries(definition.properties);
   if (!checks.length) throw new Error('Provide at least one property');
   const properties = checks.map(([name]) => name);
@@ -268,6 +276,7 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
   }
 
   return {
+    weights,
     environment: definition.environment ?? 'node',
     properties,
     open,

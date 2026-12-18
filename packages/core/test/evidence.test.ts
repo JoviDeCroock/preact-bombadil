@@ -156,3 +156,15 @@ it('identifies run-to-run state leakage and retains the original seed and steps'
     original: expect.objectContaining({ steps: ['leak'] })
   });
 });
+
+it('weights names independently of the size of their input domains', async () => {
+  const scenario = defineScenario({
+    setup: () => null,
+    weights: { pick: 9 },
+    actions: () => ({ idle: choose([1, 2, 3, 4], () => {}), pick: () => {} }),
+    properties: { ok: () => true }
+  });
+  const result = await check(scenario, { seed: 12, runs: 1, steps: 500 });
+  expect(result.hits.pick).toBeGreaterThan(420);
+  expect(result.hits.idle).toBeGreaterThan(20);
+});

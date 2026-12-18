@@ -27,6 +27,15 @@ function numeric(input: string | undefined) {
   return Number(input);
 }
 
+function printHits(hits: Record<string, number>) {
+  console.log(
+    'Action hits: ' +
+      Object.entries(hits)
+        .map(([name, n]) => name + '=' + n)
+        .join(', ')
+  );
+}
+
 async function reproduce(
   dir: string,
   file: string,
@@ -118,6 +127,7 @@ async function main() {
       timeLimit: values['time-limit'] ?? '10s',
       headed: !!values.headed
     });
+    printHits(report.hits);
     if (!report.failure) {
       requireCoverage(report.hits);
       return console.log('No property violations found.');
@@ -168,10 +178,12 @@ async function main() {
       const name = typeof step === 'string' ? step : step[0];
       hits[name] = (hits[name] ?? 0) + 1;
     }
+    printHits(hits);
     requireCoverage(hits);
     return;
   }
   if (verdict.status === 'passed') {
+    printHits(verdict.hits);
     requireCoverage(verdict.hits);
     const { runs, actions, seed } = verdict;
     return console.log(
@@ -209,6 +221,7 @@ async function main() {
     console.error('Unconfirmed failure. No test written.', verdict.reason);
     return;
   }
+  if (verdict.hits) printHits(verdict.hits);
   const original = task.kind === 'verify' ? task.failure : verdict.original;
   const browser = task.kind === 'verify';
   const verify = (directory: string, failure: NonNullable<Report['failure']>) =>

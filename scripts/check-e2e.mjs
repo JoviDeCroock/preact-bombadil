@@ -20,6 +20,7 @@ test('checks a healthy Signals model in Node with no DOM', t => {
     'updatePrice'
   );
   assert.match(log, /Passed 2 runs and 60 actions with seed 12/);
+  assert.match(log, /Action hits: .*remove=\d+/);
   assert.equal(read('verification.json').status, 'passed');
   assert.ok(!existsSync(regression));
 });
