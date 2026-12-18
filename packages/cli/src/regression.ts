@@ -1,5 +1,6 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Task, Verdict } from './worker.js';
 import { runLogged } from './process.js';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -110,11 +111,35 @@ test.skipIf(process.env.PREACT_BOMBADIL_ID !== '${id}')('explore and verify scen
   }
 }
 
-/** Follow the consumer's style when Prettier is already available in the project. */
+/** Use a project-local formatter, including oxfmt's normal configuration discovery. */
 async function formatRegression(file: string, test: string, source: string) {
+  const local = createRequire(resolve(file));
+  let ox: string | undefined;
+  try {
+    ox = local.resolve('oxfmt/package.json');
+  } catch {
+    /* Optional dependency */
+  }
+  if (ox) {
+    try {
+      return execFileSync(
+        process.execPath,
+        [join(dirname(ox), 'bin', 'oxfmt'), '--stdin-filepath=' + resolve(test)],
+        {
+          input: source,
+          encoding: 'utf8',
+          timeout: 15000,
+          stdio: 'pipe',
+          cwd: dirname(resolve(file))
+        }
+      );
+    } catch (error) {
+      console.warn('Could not format the regression with oxfmt.', String(error));
+    }
+  }
   let path: string;
   try {
-    path = createRequire(resolve(file)).resolve('prettier');
+    path = local.resolve('prettier');
   } catch {
     return source;
   }
@@ -138,4 +163,35 @@ export async function writeRegression(
   await mkdir(dirname(test), { recursive: true });
   const source = regressionSource(file, test, environment, failure);
   await writeFile(test, await formatRegression(file, test, source), { flag: 'wx' });
+}
+
+// Keep --save deterministic even when a scenario has multiple failing traces.
+// The caller still uses exclusive creation, including for the alternative path.
+export async function savePath(
+  file: string,
+  test: string,
+  environment: Report['replayEnvironment'],
+  failure: Failure
+) {
+  let existing: string;
+  try {
+    existing = await readFile(test, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return test;
+    throw error;
+  }
+  const source = regressionSource(file, test, environment, failure);
+  if (
+    existing.trimStart().startsWith((await formatRegression(file, test, source)).trim())
+  )
+    return test;
+  const slug = failure.property.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 40);
+  const digest = createHash('sha256')
+    .update(JSON.stringify([failure.property, failure.kind, failure.steps]))
+    .digest('hex')
+    .slice(0, 8);
+  return test.replace(
+    /\.regression\.test\.ts$/,
+    '.' + slug + '-' + digest + '.regression.test.ts'
+  );
 }

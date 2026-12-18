@@ -2,7 +2,7 @@ import { handleInterrupts } from './process.js';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { runVitest, writeRegression } from './regression.js';
+import { runVitest, writeRegression, savePath } from './regression.js';
 import { explore, confirmInBrowser, minimizeInBrowser } from './explore.js';
 import type { Scenario } from '@preact-bombadil/core';
 import type { Task } from './worker.js';
@@ -253,7 +253,12 @@ async function main() {
   const preview = join(dir, 'regression.ts');
   const stem = basename(file).replace(/(?:\.bombadil)?\.[^.]+$/, '');
   let test = values.save
-    ? join(dirname(file), stem + '.regression.test.ts')
+    ? await savePath(
+        file,
+        join(dirname(file), stem + '.regression.test.ts'),
+        environment,
+        failure
+      )
     : (values['write-test'] ?? preview);
   try {
     await writeRegression(file, test, environment, failure);
