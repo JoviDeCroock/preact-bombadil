@@ -29,7 +29,7 @@ pnpm exec vitest run examples/models/cart-bug.test.ts
 
 1. The runner records action names and concrete JSON inputs up to the first failing property.
 2. The reducer tries deleting chunks of actions. It only accepts a candidate that still fails the same property with the same failure kind. Disabled actions, a different property, or a switch from returning false to throwing an exception disqualify a candidate.
-3. The CLI repeats the candidate in a fresh Vitest process. For a browser finding, it also drives those steps again in a fresh Chrome session. If the shorter trace diverges, it tries the original browser steps.
+3. The CLI repeats the candidate in a fresh Vitest process. For a browser finding, it also drives those steps again in a fresh Chrome session. If the shorter trace diverges, it tries the original steps from the seeded run or browser.
 4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. Renaming or removing the original property makes the test fail explicitly. Fix the bug and keep the test with the scenario.
 
 By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. If that path exists the CLI keeps the file intact and writes a preview instead. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
@@ -44,14 +44,14 @@ By default, the CLI writes a `regression.ts` preview in the run directory. Use `
 
 Each CLI invocation uses a new directory under `.bombadil/` or the path passed to `--out`. These files can contain application code, action inputs and screenshots. Keep them local unless you have checked their contents.
 
-| File                                       | What to look for                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------- |
-| `verification.json`, `vitest.log`          | Seeded result or reduced Vitest trace, with test runner diagnostics |
-| `confirmation/verification.json`           | Outcome of replay in a fresh Vitest process                         |
-| `report.json`, `trace.bin`, `bombadil.log` | Original browser report, Bombadil recording and driver log          |
-| `replay/report.json`                       | Independent Chrome replay of the reduced trace                      |
-| `original/`                                | Confirmation and replay evidence when the full trace was needed     |
-| `regression.ts`                            | Reviewable preview when no new test path was used                   |
+| File                                       | What to look for                                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `verification.json`, `vitest.log`          | Seed, run number, original and reduced steps for seeded failures, or the Vitest result for Chrome |
+| `confirmation/verification.json`           | Outcome of replay in a fresh Vitest process                                                       |
+| `report.json`, `trace.bin`, `bombadil.log` | Original browser report, Bombadil recording and driver log                                        |
+| `replay/report.json`                       | Independent Chrome replay of the reduced trace                                                    |
+| `original/`                                | Confirmation and replay evidence when the full trace was needed                                   |
+| `regression.ts`                            | Reviewable preview when no new test path was used                                                 |
 
 ## Current limits
 

@@ -115,8 +115,8 @@ async function main() {
     console.error('Unconfirmed failure. No test written.', verdict.reason);
     return;
   }
-  const original = task.kind === 'verify' ? task.failure : undefined;
-  const browser = !!original;
+  const original = task.kind === 'verify' ? task.failure : verdict.original;
+  const browser = task.kind === 'verify';
   const verify = (directory: string, failure: NonNullable<Report['failure']>) =>
     reproduce(directory, file, environment, failure, browser, !!values.headed);
   let { failure } = verdict;
@@ -130,14 +130,16 @@ async function main() {
       console.error('Unconfirmed failure. No test written.', failure.message);
       return;
     }
-    console.log('Checking the original browser trace without minimizing…');
+    console.log('Checking the original interaction without minimizing…');
     failure = original;
     if (!(await verify(join(dir, 'original'), failure))) {
       console.error('Unconfirmed failure. No test written.', failure.message);
       return;
     }
     console.log('Keeping all original steps.');
-  } else if (original) {
+    if (verdict.seed !== undefined)
+      console.log(`Seed ${verdict.seed}, run ${verdict.run}`);
+  } else if (original && browser) {
     console.log(`Reduced ${original.steps.length} actions to ${failure.steps.length}.`);
   }
   console.error(failure.message);

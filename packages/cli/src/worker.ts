@@ -10,13 +10,27 @@ import {
 import type { Report } from './protocol.js';
 
 type Failure = NonNullable<Report['failure']>;
+interface Evidence {
+  seed?: number;
+  run?: number;
+  original?: Failure;
+}
+
+function describe({ property, steps, message, kind }: Violation): Failure {
+  return { property, steps, message, kind };
+}
+
+function evidence({ seed, run, original }: Violation | Unconfirmed): Evidence {
+  return { seed, run, original: original && describe(original) };
+}
+
 export type Task =
   | { kind: 'verify' | 'replay'; failure: Failure }
   | { kind: 'check'; options: CheckOptions };
 export type Verdict =
-  | { status: 'passed'; seed: number; actions: number; runs: number }
-  | { status: 'failed'; failure: Failure }
-  | { status: 'unconfirmed'; reason: string };
+  | ({ status: 'passed' } & Awaited<ReturnType<typeof check>>)
+  | ({ status: 'failed'; failure: Failure } & Evidence)
+  | ({ status: 'unconfirmed'; reason: string } & Evidence);
 
 /** This runs in the project's Vitest environment with the real scenario module. */
 export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict> {
@@ -40,12 +54,12 @@ export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict>
       const { property, steps } = task.failure;
       failure = await minimize(scenario, property, steps, undefined, task.failure.kind);
     }
-    const { property, steps, message, kind } = failure;
-    return { status: 'failed', failure: { property, steps, message, kind } };
+    return { status: 'failed', failure: describe(failure), ...evidence(failure) };
   } catch (error) {
     if (!(error instanceof Unconfirmed)) throw error;
     return {
       status: 'unconfirmed',
+      ...evidence(error),
       reason: error.message + (error.cause ? '\n' + String(error.cause) : '')
     };
   }

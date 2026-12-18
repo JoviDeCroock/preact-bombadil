@@ -23,6 +23,10 @@ test('writes a red model test and keeps existing files intact on a repeat run', 
   const { check, regression } = workspace(t);
   const file = 'examples/models/cart-bug.bombadil.ts';
   const { read } = check(2, file);
+  const trace = read('verification.json');
+  assert.equal(trace.seed, 12);
+  assert.equal(trace.run, 1);
+  assert.equal(trace.original.steps.length, 13);
   const failure = read('confirmation/verification.json').failure;
   assert.equal(failure.property, 'totalMatches');
   assert.deepEqual(failure.steps, [['updatePrice', 125]]);
@@ -72,4 +76,35 @@ test('loads JSX components in jsdom and replays the generated source', t => {
   assert.match(run(1, vitest, 'run', regression), /Property "label" failed/);
   writeFileSync(scenario, source.replace("'wrong'", "'ok'"));
   run(0, vitest, 'run', regression);
+});
+
+test('recovers the original seeded steps if a reduction depended on the previous run', t => {
+  const { check, scenario, regression } = workspace(t, 'ts');
+  writeFileSync(
+    scenario,
+    `
+    import {defineModel} from '@preact-bombadil/signals';
+    let previouslySaved = false;
+    export default defineModel({
+      create: () => ({armed:false,broken:false}),
+      actions: state => ({
+        arm: !state.armed && (() => {state.armed = true;}),
+        save: () => {
+          state.broken = state.armed || previouslySaved;
+          previouslySaved = true;
+        }
+      }),
+      properties: {safe: state => !state.broken}
+    });
+  `
+  );
+  const { read, log } = check(2);
+  assert.deepEqual(read('verification.json').failure.steps, ['save']);
+  assert.equal(read('confirmation/verification.json').status, 'unconfirmed');
+  assert.deepEqual(read('original/confirmation/verification.json').failure.steps, [
+    'arm',
+    'save'
+  ]);
+  assert.match(log, /Keeping all original steps/);
+  assert.match(run(1, vitest, 'run', regression), /Property "safe" failed/);
 });

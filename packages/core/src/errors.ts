@@ -8,6 +8,8 @@ export class Violation extends Error {
   readonly name = 'Violation';
   declare readonly run?: number;
   declare readonly seed?: number;
+  /** The unreduced observation from a seeded check, before any replay. */
+  declare readonly original?: Violation;
   declare readonly cleanupError?: Error;
   constructor(
     readonly property: string,
