@@ -15,8 +15,8 @@ export type Action =
   Execute | Interaction | readonly Variant[] | false | null | undefined;
 
 export type ActionMap = Record<string, Action>;
-type NamedStep<Name extends string, Value> = Value extends readonly Variant[]
-  ? readonly [Name, Json]
+type NamedStep<Name extends string, Value> = Value extends readonly Variant<infer Input>[]
+  ? readonly [Name, Input]
   : Value extends Execute | Interaction
     ? Name
     : never;
@@ -26,21 +26,28 @@ export type StepsFor<A extends ActionMap> = {
   [K in keyof A & string]: NamedStep<K, A[K]>;
 }[keyof A & string];
 
-export interface Variant {
-  input: Json;
+export interface Variant<Input extends Json = Json> {
+  input: Input;
   run: Execute;
   target?: unknown;
 }
+
+// Interfaces without a string index signature are also valid JSON objects.
+type InputOf<V> = V extends Json
+  ? V
+  : V extends object
+    ? { [K in keyof V]: InputOf<V[K]> }
+    : never;
 
 /** One action for each current input. The caller owns the domain, never the recorded input. */
 export function choose<const V>(
   values: readonly V[],
   run: (value: V) => Awaitable<unknown>
-): readonly Variant[] {
-  return values.map(input => ({
-    input: copyJson(input),
-    run: () => run(copyJson(input) as V)
-  }));
+): readonly Variant<InputOf<V>>[] {
+  return values.map(value => {
+    const input = copyJson(value) as InputOf<V>;
+    return { input, run: () => run(copyJson(input) as V) };
+  });
 }
 
 // JSON.stringify alone silently changes NaN, undefined, dates, and sparse arrays.

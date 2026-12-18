@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest';
+import { expect, expectTypeOf, it, vi } from 'vitest';
 import { useState, useEffect } from 'preact/hooks';
 import { callback, choose, defineComponent, minimize } from 'preact-bombadil';
 import { signal, computed } from '@preact/signals';
@@ -101,6 +101,12 @@ it('retains semantic IDs for click targets after reordering', async () => {
     properties: { present: ({ screen }) => screen.getAllByRole('button').length === 2 }
   });
   await scenario.replay([['select', 'A'], 'reorder', ['select', 'A']]);
+  if (false) {
+    // @ts-expect-error clickEach actions require an ID
+    await scenario.replay(['select']);
+    // @ts-expect-error this list uses string IDs
+    await scenario.replay([['select', 1]]);
+  }
   expect(clicked).toEqual(['A', 'A']);
 });
 
@@ -199,6 +205,7 @@ it('offers only interactive clicks, including explicitly aria-disabled but click
 
 it('records callback arguments without losing the return value', () => {
   const square = callback((n: number) => n * n);
+  expectTypeOf(square).returns.toEqualTypeOf<number>();
   expect(square(3)).toBe(9);
   expect(square.calls).toEqual([[3]]);
   square.clear();

@@ -134,6 +134,7 @@ it('rejects lossy inputs and missing properties', async () => {
   expect(() =>
     defineScenario({ setup: () => null, actions: () => ({}), properties: {} })
   ).toThrow('at least one');
+  // @ts-expect-error NaN is outside the domain. Check untyped callers as well.
   await expect(counter().replay([['add', NaN]])).rejects.toThrow('lossless JSON');
 });
 
@@ -161,7 +162,25 @@ it('accepts typed inputs by value, regardless of key order', async () => {
     await scenario.replay(['select']);
     // @ts-expect-error plain actions take no input
     await scenario.replay([['reset', 1]]);
+    // @ts-expect-error missing the name on a typed action input
+    await scenario.replay([['select', { id: 1 }]]);
+    // @ts-expect-error literal domains are preserved
+    await counter().replay([['add', 3]]);
   }
+});
+
+it('executes the original choice after a caller mutates its input list', async () => {
+  const people = [{ id: 10 }];
+  const save = vi.fn();
+  const select = choose(people, save);
+  people[0]!.id = 11;
+  const scenario = defineScenario({
+    setup: () => null,
+    actions: () => ({ select }),
+    properties: { ok: () => true }
+  });
+  await scenario.replay([['select', { id: 10 }]]);
+  expect(save).toHaveBeenCalledWith({ id: 10 });
 });
 
 it('flags ambiguous inputs instead of silently replaying the first variant', async () => {

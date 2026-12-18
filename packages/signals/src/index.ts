@@ -16,6 +16,11 @@ export {
   minimize,
   requests,
   Violation,
+  ScenarioError,
+  InvalidStep,
+  Unconfirmed,
+  type CheckOptions,
+  type Scope,
   type Step
 } from '@preact-bombadil/core';
 

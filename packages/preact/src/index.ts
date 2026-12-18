@@ -5,7 +5,7 @@ import { within } from '@testing-library/dom';
 import { userEvent, type UserEvent } from '@testing-library/user-event';
 import {
   defineScenario,
-  type Action,
+  type Variant,
   type ActionMap,
   type StepsFor,
   type Interaction,
@@ -22,6 +22,11 @@ export {
   minimize,
   requests,
   Violation,
+  ScenarioError,
+  InvalidStep,
+  Unconfirmed,
+  type CheckOptions,
+  type Scope,
   type Step
 } from '@preact-bombadil/core';
 
@@ -35,7 +40,10 @@ export interface Fixture<P extends object> {
   unmount(): void;
   remount(): void;
   click(target: Element | null): Interaction | false;
-  clickEach<V extends Json>(ids: readonly V[], find: (id: V) => Element | null): Action;
+  clickEach<const V extends Json>(
+    ids: readonly V[],
+    find: (id: V) => Element | null
+  ): readonly Variant<V>[];
 }
 
 export interface ComponentDefinition<
@@ -129,7 +137,17 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
   });
 }
 
+export interface Callback<Args extends unknown[], Result> {
+  (...args: Args): Result;
+  readonly calls: readonly (readonly [...Args])[];
+  clear(): void;
+}
+
 /** A callback whose arguments are available to properties in browsers and Vitest. */
+export function callback<Args extends unknown[] = []>(): Callback<Args, void>;
+export function callback<Args extends unknown[], Result = void>(
+  handler: (...args: Args) => Result
+): Callback<Args, Result>;
 export function callback<Args extends unknown[] = [], Result = void>(
   handler?: (...args: Args) => Result
 ) {
