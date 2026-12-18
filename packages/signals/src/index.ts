@@ -1,6 +1,8 @@
 import { effect, untracked, type ReadonlySignal } from '@preact/signals-core';
 import {
   afterMicrotasks,
+  copyJson,
+  type Json,
   defineScenario,
   type Awaitable,
   type ActionMap,
@@ -14,6 +16,8 @@ import {
 export { autoModel, type AutoModelOptions } from './auto.js';
 
 export {
+  catalog,
+  type CatalogOptions,
   check,
   choose,
   confirm,
@@ -46,14 +50,16 @@ export function ownModel<T extends object>(scope: Scope, model: T): T {
 export function defineModel<T extends object, A extends ActionMap = ActionMap>({
   create,
   settle,
+  observe = observeSignals,
   ...rules
 }: ModelDefinition<T, A>): Scenario<StepsFor<A>> & {
   readonly definition: Definition<T, A>;
 } {
   const definition: Definition<T, A> = {
     ...rules,
-    async settle(model) {
-      await settle?.(model);
+    observe,
+    async settle(model, step) {
+      await settle?.(model, step);
       await afterMicrotasks();
     },
     async setup(scope) {
@@ -61,6 +67,40 @@ export function defineModel<T extends object, A extends ActionMap = ActionMap>({
     }
   };
   return Object.assign(defineScenario(definition), { definition });
+}
+
+// For comparing independently constructed models, project only exposed signals.
+// The general snapshot() helper also retains unrelated fixture data by reference.
+function observeSignals(model: object): Json {
+  const result: Record<string, Json> = Object.create(null);
+  const seen = new Set<object>();
+  function walk(value: unknown, path: string) {
+    if (!value || typeof value !== 'object' || seen.has(value)) return;
+    seen.add(value);
+    if ('peek' in value && 'value' in value && typeof value.peek === 'function') {
+      const current = value.peek();
+      try {
+        result[path || '$'] = copyJson(current);
+      } catch (error) {
+        throw new TypeError(
+          'Signal ' + (path || '$') + ' needs a JSON projection. Provide observe(model).',
+          { cause: error }
+        );
+      }
+      return;
+    }
+    for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
+      if (!d.enumerable || !('value' in d)) continue;
+      const key = /^[a-zA-Z_$][\w$]*$/.test(name)
+        ? (path ? '.' : '') + name
+        : '[' + JSON.stringify(name) + ']';
+      walk(d.value, path + key);
+    }
+  }
+  untracked(() => walk(model, ''));
+  if (!Object.keys(result).length)
+    throw new Error('No signals found. Provide observe(model).');
+  return result;
 }
 
 export type Snapshot<T> =

@@ -3,6 +3,7 @@ import {
   choose,
   type ActionMap,
   type Property,
+  type Json,
   type Awaitable,
   type Scope
 } from '@preact-bombadil/core';
@@ -16,9 +17,10 @@ type Methods<M> = {
 type RequiredInputs<M> = {
   [K in keyof Methods<M>]: [] extends Methods<M>[K] ? never : K;
 }[keyof Methods<M>];
+type Tuples<P> = readonly (readonly [...Extract<P, unknown[]>])[];
 type Domains<M> = {
   [K in keyof Methods<M>]?:
-    false | readonly (readonly [...Extract<Methods<M>[K], unknown[]>])[];
+    false | Tuples<Methods<M>[K]> | ((model: M) => Tuples<Methods<M>[K]>);
 };
 type Inputs<M> = [RequiredInputs<M>] extends [never]
   ? { inputs?: Domains<M> }
@@ -32,6 +34,7 @@ type Commands<M> = {
 
 export type AutoModelOptions<M extends object> = {
   create: (scope: Scope) => Awaitable<M>;
+  observe?: (model: M) => Json;
   when?: Partial<Record<keyof Methods<M>, (model: M) => boolean>>;
   properties?: Record<string, Property<M>>;
   settle?: (model: M) => Awaitable<unknown>;
@@ -90,13 +93,15 @@ export function autoModel<M extends object>(options: AutoModelOptions<M>) {
   const { create, settle, properties, allowNonFinite = false } = options;
   if (properties && Object.hasOwn(properties, 'signalsHealthy'))
     throw new Error('signalsHealthy is provided automatically');
-  const inputs = new Map<string, false | readonly unknown[][]>(
+  type Domain = readonly (readonly unknown[])[];
+  const inputs = new Map<string, false | Domain | ((model: M) => Domain)>(
     Object.entries(options.inputs ?? {})
   );
   const when = new Map<string, (model: M) => boolean>(Object.entries(options.when ?? {}));
   return defineModel<M, Commands<M>>({
     create,
     settle,
+    observe: options.observe,
     actions(model) {
       const discovered = methods(model);
       for (const key of [...inputs.keys(), ...when.keys()]) {
@@ -104,19 +109,22 @@ export function autoModel<M extends object>(options: AutoModelOptions<M>) {
       }
       const actions: ActionMap = Object.create(null);
       for (const [name, method] of discovered) {
-        const domain = inputs.get(name);
-        if (domain === false) continue;
-        if (domain === undefined && method.length)
+        const source = inputs.get(name);
+        if (source === false) continue;
+        if (source === undefined && method.length)
           throw new Error('Provide inputs.' + name + ' or set it to false');
+        const enabled = when.get(name);
+        if (enabled && !enabled(model)) continue;
+        const dynamic = typeof source === 'function';
+        const domain = dynamic ? source(model) : source;
+        if (dynamic && Array.isArray(domain) && !domain.length) continue;
         if (
-          domain !== undefined &&
+          source !== undefined &&
           (!Array.isArray(domain) || !domain.length || !domain.every(Array.isArray))
         )
           throw new Error(
             'Expected a non-empty list of argument tuples for inputs.' + name
           );
-        const enabled = when.get(name);
-        if (enabled && !enabled(model)) continue;
         actions[name] = domain
           ? choose(domain, args => Reflect.apply(method, model, args))
           : () => Reflect.apply(method, model, []);

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { computed, createModel, signal } from '@preact/signals-core';
-import { autoModel, check } from '@preact-bombadil/signals';
+import { autoModel, catalog, check } from '@preact-bombadil/signals';
 
 const Counter = createModel(() => {
   const count = signal(0);
@@ -112,4 +112,49 @@ it('rejects typos and omitted required arguments in untyped inputs', async () =>
     // @ts-expect-error typo
     autoModel({ create, inputs: { updat: false } }).replay(['update'])
   ).rejects.toThrow('Unknown model method');
+});
+
+it('discovers state-dependent tuples and replays the shortest path to each subset', async () => {
+  const Basket = createModel(() => {
+    const ids = signal(['a', 'b']);
+    return {
+      ids,
+      details: { count: computed(() => ids.value.length) },
+      remove(id: string) {
+        ids.value = ids.value.filter(current => current !== id);
+      }
+    };
+  });
+  const scenario = autoModel({
+    create: () => new Basket(),
+    inputs: { remove: m => m.ids.peek().map(id => [id] as const) }
+  });
+  const { states, transitions, truncated } = await catalog(scenario);
+  expect(truncated).toBeNull();
+  expect(states).toHaveLength(4);
+  expect(transitions).toHaveLength(4);
+  expect(states.at(-1)).toEqual({
+    snapshot: { ids: [], 'details.count': 0 },
+    steps: [
+      ['remove', ['a']],
+      ['remove', ['b']]
+    ],
+    enabled: []
+  });
+  await scenario.replay(states.at(-1)!.steps);
+  await expect(
+    scenario.replay([
+      ['remove', ['a']],
+      ['remove', ['a']]
+    ])
+  ).rejects.toMatchObject({ name: 'InvalidStep' });
+});
+
+it('requires explicit projections for non-JSON data only when observed', async () => {
+  const create = () => ({ ids: signal(new Set([1])), reset() {} });
+  const scenario = autoModel({ create });
+  await scenario.replay(['reset']);
+  await expect(catalog(scenario)).rejects.toThrow('Signal ids needs a JSON projection');
+  const projected = autoModel({ create, observe: m => [...m.ids.peek()] });
+  expect((await catalog(projected)).states[0]?.snapshot).toEqual([1]);
 });
