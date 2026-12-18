@@ -8,3 +8,4 @@ export {
   type Step
 } from './actions.js';
 export * from './scenario.js';
+export * from './check.js';
