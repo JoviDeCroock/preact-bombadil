@@ -2,7 +2,7 @@
 
 Property-based tests for the components and state you write with Preact. Describe what a user can do and what must stay true. Keep a short failing interaction as a Vitest test.
 
-This private workspace targets Node.js 22.22.2+ and pnpm 11.3.0. No packages are published.
+This private workspace targets Node.js 22.12.0+ and pnpm 11.3.0. No packages are published.
 
 ## Design
 
