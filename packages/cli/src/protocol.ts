@@ -1,0 +1,24 @@
+import type { Scenario, Step } from '@preact-bombadil/core';
+
+export interface Report {
+  protocol: 'preact-bombadil/1';
+  environment: Scenario['environment'];
+  actions: number;
+  clicks: number;
+  phase: 'busy' | 'ready' | 'failed' | 'error';
+  failure?: { property: string; steps: readonly Step[]; message: string };
+  error?: string;
+}
+
+export interface Driver {
+  report: Report;
+  commands: string[];
+  targets: Element[];
+  execute(step: string): Promise<void>;
+}
+
+declare global {
+  interface Window {
+    __preactBombadil?: Driver;
+  }
+}

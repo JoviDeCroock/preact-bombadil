@@ -1,0 +1,11 @@
+{
+  "name": "@examples/components",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "preact": "^11.3.0",
+    "preact-bombadil": "workspace:*",
+    "@preact/signals": "^2.12.0",
+    "@preact-bombadil/signals": "workspace:*"
+  }
+}
