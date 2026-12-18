@@ -18,7 +18,7 @@ The test imports your scenario and checks the same properties. It runs with Vite
 
 ## Try it locally
 
-This is a private pnpm workspace. The packages are unpublished. Use Node 22.12+ on the 22.x line or Node 24, and pnpm 11.3.0.
+This is a private pnpm workspace. Use Node 22.12+ on the 22.x line or Node 24, and pnpm 11.3.0. To test the unpublished packages in another app, see [local installation](docs/local-install.md).
 
 ```sh
 pnpm install --frozen-lockfile
