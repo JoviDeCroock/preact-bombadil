@@ -1,4 +1,4 @@
-# Try the unpublished packages in a Preact app
+# Try local packages in a Preact app
 
 Use local package archives to test the integration in another app without publishing or linking a second copy of Preact.
 
@@ -9,7 +9,7 @@ pnpm install --frozen-lockfile
 pnpm pack:local
 ```
 
-The build produces four archives in `.bombadil/packages/`. Copy them into a `vendor/` directory in the consumer app. The core archive must be available to all three other packages. Install only the adapters you plan to use.
+The build produces four archives in `.bombadil/packages/`. Copy the four matching versions into a `vendor/` directory in the consumer app. Substitute the current version for `0.0.0` in the filenames below. The core archive must be available to all three other packages. Install only the adapters you plan to use.
 
 ## pnpm
 

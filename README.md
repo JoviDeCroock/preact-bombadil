@@ -48,7 +48,7 @@ See [testing controls and exploring states](docs/controls.md) for guarded comman
 
 ## Try it locally
 
-This is a private pnpm workspace. Use Node 22.12+ on the 22.x line or Node 24, and pnpm 11.3.0. To test the unpublished packages in another app, see [local installation](docs/local-install.md).
+Use Node 22.12+ on the 22.x line or Node 24, and pnpm 11.3.0. To test workspace builds in another app, see [local installation](docs/local-install.md).
 
 ```sh
 pnpm install --frozen-lockfile
@@ -137,7 +137,7 @@ Read the [scenario guide](docs/scenarios.md) for action inputs, callbacks, reque
 
 ## Agent skills
 
-The [model](skills/preact-bombadil-models/SKILL.md), [view](skills/preact-bombadil-views/SKILL.md) and [regression](skills/preact-bombadil-regressions/SKILL.md) skills teach coding agents how to use the packages in a consumer app. Install the [private packages](docs/local-install.md) separately. To copy the skills into a Codex project, run this from that project with the path to your checkout.
+The [model](skills/preact-bombadil-models/SKILL.md), [view](skills/preact-bombadil-views/SKILL.md) and [regression](skills/preact-bombadil-regressions/SKILL.md) skills teach coding agents how to use the packages in a consumer app. Install the [packages](docs/local-install.md) separately. To copy the skills into a Codex project, run this from that project with the path to your checkout.
 
 ```sh
 npx skills add /path/to/preact-bombadil --agent codex --copy \
@@ -156,3 +156,7 @@ Try “Use $preact-bombadil-views to check whether the cart total goes stale whe
 | [@preact-bombadil/cli](packages/cli)         | Drive Chrome with Bombadil and produce confirmed Vitest tests          |
 
 Run `pnpm verify` for the build, type checks, Vitest suite and formatting. Run `pnpm test:cli` for real CLI checks and `pnpm test:browser` for Chrome end-to-end coverage. All examples import the built packages, so run `pnpm build` after source changes when using the CLI directly.
+
+## Releases
+
+Run `pnpm changeset` for consumer-facing changes. Changesets keeps the four packages on one version and opens a release PR on `main`. Merging it stages the packages for npm approval. See the [release guide](.changeset/README.md) for setup, dry runs and approval.
