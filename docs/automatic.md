@@ -28,6 +28,10 @@ export default autoModel({
 
 Each input is a tuple of arguments. The trace records `['updatePrice', [125]]`. TypeScript requires domains or an explicit exclusion for methods with required parameters. Run the type checker. A transpile-only runner cannot recover the original arity after `createModel` wraps a function. Review optional and rest parameters too. Use [defineModel](../examples/models/cart.bombadil.ts) when you need an explicit allowlist, nested methods or a domain that changes with state.
 
+For JavaScript or transpile-only suites, set `explicitInputs: true` to require a decision for every discovered method. Use `inputs: { refresh: [[]], remove: [['item-1']], save: false }` to allow a zero-argument call, supply an ID and disable persistence. An unwrapped method with positive arity already fails enumeration if its domain is missing.
+
+By default, the runner awaits each method. If a method awaits a fake API controlled by another action, use `background: ['refresh']`. The next action can then answer the request. A rejection observed by a later check fails `signalsHealthy`. Keep the fake and any response methods local to the fixture. The [request guide](scenarios.md#explore-request-order-without-timers) covers manual commands and stable response inputs.
+
 `signalsHealthy` reads signals with `peek()` at setup and after each settled action. It follows enumerable data fields, including nested objects and arrays, skips getters and handles cycles. A throwing computed or non-finite numeric signal value produces a diagnostic with the path. Set `allowNonFinite: true` for intentional sentinels. An empty signal surface fails this check. `noActionErrors` catches exceptions from commands. Neither check can infer the correct cart total. Add a property for that.
 
 ```sh

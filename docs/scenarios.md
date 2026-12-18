@@ -57,6 +57,10 @@ Use `settle` for additional work that has a definite completion signal. It runs 
 
 Use `callback<[number]>()` as a prop to record calls for a property. A handler such as `callback((n: number) => n * 2)` also returns its result to the component. Inspect `.calls` or reset with `.clear()`. Instantiate the recorder inside the props factory.
 
+## Control a timer
+
+Create a fresh `clock()` in the fixture and pass its `setTimeout` and `clearTimeout` to the application as dependencies. Offer an action like `expire: time.pending > 0 && (() => time.advance(4000))` to dismiss a four-second toast immediately. The clock starts at `time.now === 0` and drains promise work between callbacks. It works in Vitest and Chrome. Global timers, animation frames and `Date.now()` keep using host time.
+
 ## Explore request order without timers
 
 Inject `requests<Input, Output>()` in place of a network dependency. Its `send` function returns a promise. Each pending request has a stable ID and input. Expose responses and rejections as actions and cap the number of pending requests.
@@ -73,6 +77,26 @@ actions: ({ props: { api, query }, setProps }) => ({
   fail: choose(api.pending, ({ id }) => api.reject(id, Error('Unavailable')))
 });
 ```
+
+If `load()` waits for a response, use `load: () => { void model.load() }` so the runner can reach the response action. Handle rejection in the model. Returning the pending promise blocks the next action. The default `actionTimeoutMs` is 5000 for each action and each settle hook. Timeouts are fixture errors and show pending request IDs when the queue was captured during setup or the action. Timing out does not cancel application work. Register cleanup for external resources.
+
+For many interleaved calls, recording the entire request makes a trace sensitive to earlier IDs. Use a stable group name when the oldest request in each group can be answered first. The [inbox example](../examples/models/inbox.bombadil.ts) captures the server state at send time, even for requests started inside a promise callback.
+
+```ts
+const sent = new Map<number, boolean>();
+const api = requests<string, boolean>({
+  lane: folder => folder,
+  onSend: (folder, id) => sent.set(id, server.isUnread(folder))
+});
+
+const respond = choose(api.lanes, lane => {
+  const { id } = api.oldest(lane);
+  api.resolve(id, sent.get(id)!);
+  sent.delete(id);
+});
+```
+
+Build `respond` inside `actions` on every step. This records `['respond', 'work']` regardless of earlier requests. Keep `choose(api.pending, …)` for arbitrary order within a group.
 
 The [search example](../examples/components/search.bombadil.tsx) checks that the current query owns the result. The following replay finishes the newer request first and delivers the stale result last.
 

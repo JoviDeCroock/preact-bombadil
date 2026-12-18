@@ -14,9 +14,15 @@ Run commands from the workspace root after `pnpm install --frozen-lockfile` and 
 
 `check` uses Vitest to load the scenario. It defaults to 25 fresh fixtures, up to 30 actions each, and a random unsigned 32-bit seed. It chooses an available name and then one of its inputs. Pass `--seed`, `--runs` and `--steps` to repeat the search. Reproducibility requires the same scenario, action ordering, runner version and deterministic inputs. Component tests need jsdom and the project's JSX transform configured for Preact. For plain JSX files, `/** @jsxImportSource preact */` works in this workspace.
 
+The CLI prints per-action hit counts. Give a short-lived action more chances with a scenario option such as `weights: { pick: 5 }`. Both `check` and `explore` use positive integer weights on available names, then select an input within the chosen name. Other names have weight one. Use `--require-action pick` when exercising that action is essential.
+
 In code, `await check(scenario, { seed: 12, runs: 50, steps: 20 })` returns `{ seed, runs, actions, hits }`. A run with no available actions can terminate early. A campaign that executes zero actions raises an error. Add `requireActions: ['remove', 'updatePrice']` to require coverage of specific actions across the whole campaign. Set `maxShrinks` to bound the number of candidate replays, with a default of 200.
 
 `explore` bundles the fixture with esbuild and runs [Bombadil](https://antithesishq.github.io/bombadil/) against a local file in Chrome. It defaults to 10 seconds, headless. Declared click actions use native, hit-tested browser input. The driver can scroll a target into view. Commands such as prop changes, request resolution and calls to `user.keyboard` run inside the page. A browser run reports how many native clicks it performed and warns about offered action names that it never exercised.
+
+For a dialog, offer `dismiss: dialog.open && press('Escape')` using the fixture's `press` helper. Chrome sends a real key press to the focused element. Other supported keys are Tab, the arrow keys, Home and End. Offer each key at most once per state. In Vitest, `press` uses Testing Library. Scripted `user.keyboard('{Escape}')` events in Chrome do not trigger native dialog dismissal.
+
+Some jsdom versions lack dialog and popover methods. A recognized missing API in `check --dom` exits 1 with a polyfill hint. When this blocks confirmation of a Chrome finding, the CLI reduces and replays the trace in Chrome and keeps the browser evidence without emitting a Vitest test. Each candidate starts a new browser session. Limit attempts with `--max-shrinks` or use zero to replay the original only.
 
 `catalog` explores a [bounded state graph](controls.md) in Node or jsdom and saves observations, enabled steps and transitions in `verification.json`. Partial graphs exit 1 and name the limit reached.
 
@@ -38,11 +44,11 @@ pnpm exec vitest run examples/models/cart-bug.test.ts
 ```
 
 1. The runner records action names and concrete JSON inputs up to the first failing property.
-2. The reducer tries deleting chunks of actions. It only accepts a candidate that still fails the same property with the same failure kind. Disabled actions, a different property, or a switch from returning false to throwing an exception disqualify a candidate.
+2. The reducer tries deleting chunks of actions. It only accepts a candidate that still fails the same property with the same failure kind. While searching, the reducer skips steps that have become unavailable, such as a response after a deleted request. It strictly replays the resulting sequence. A different property or a switch from returning false to throwing disqualifies a candidate.
 3. The CLI repeats the candidate in a fresh Vitest process. For a browser finding, it also drives those steps again in a fresh Chrome session. If the shorter trace diverges, it tries the original steps from the seeded run or browser.
 4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. Renaming or removing the original property makes the test fail explicitly. If a fix disables or removes a control, the recorded interaction can become impossible. Replay raises `InvalidStep` in that case. Replace the impossible step with a check that the control is disabled or absent.
 
-By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. The CLI uses your project's Prettier configuration when available. If that path exists the CLI keeps the file intact and writes a preview instead. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
+By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. The CLI uses a locally installed oxfmt or Prettier. Existing files are preserved. For a different finding, `--save` adds a property name and trace hash to the sibling filename. Repeated findings and occupied `--write-test` paths fall back to a preview. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
 
 | Exit code | Meaning                                                                               |
 | --------- | ------------------------------------------------------------------------------------- |
@@ -52,7 +58,7 @@ By default, the CLI writes a `regression.ts` preview in the run directory. Use `
 
 ## Inspect the evidence
 
-Each CLI invocation uses a new directory under `.bombadil/` or the path passed to `--out`. These files can contain application code, action inputs and screenshots. Keep them local unless you have checked their contents.
+Each CLI invocation uses a new directory under `.bombadil/` or the path passed to `--out`. The CLI creates a local `.gitignore` for the artifacts. The temporary harness lives inside the run directory. If your Vitest include pattern excludes that directory, the CLI briefly places a guarded test beside the scenario. It skips during ordinary Vitest runs. These files can contain application code, action inputs and screenshots. Keep them local unless you have checked their contents.
 
 | File                                       | What to look for                                                                                  |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------- |
@@ -70,4 +76,4 @@ Each CLI invocation uses a new directory under `.bombadil/` or the path passed t
 - Vitest simulates clicks with Testing Library. Native trust, geometry and browser default behavior may differ. The extra Chrome replay protects against a reduction that only fails in jsdom.
 - Reductions remove actions and preserve their arguments. The result can still contain redundant steps, especially when request IDs depend on earlier actions or the shrink budget runs out.
 - Keep shared state, uncontrolled timers and real network responses out of a scenario. Use the [request helper and cleanup hooks](scenarios.md) to make the order of events explicit.
-- Exploration in Vitest uses the requested run, step and reduction budgets without a fixed wall-clock cutoff. Each action needs to complete on its own. If a check is slow, use smaller `--runs`, `--steps` or `--max-shrinks` values. Ordinary tests in your project still use your Vitest timeout.
+- Exploration in Vitest uses the requested run, step and reduction budgets without a fixed wall-clock cutoff. Actions and settle hooks have a configurable five-second timeout each. If a check is slow, use smaller `--runs`, `--steps` or `--max-shrinks` values. Ordinary tests in your project still use your Vitest timeout.

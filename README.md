@@ -120,6 +120,14 @@ test('quantity stays within bounds', async () => {
 });
 ```
 
+## Can a stale response undo a user action?
+
+Start a refresh, mark a message as read, switch folders twice, then deliver the first response. The folder name matches again, but the response predates the edit. The [inbox scenario](examples/models/inbox.bombadil.ts) captures the server value when the request starts and checks that a message stays read. The [test](examples/models/inbox.test.ts) replays the same five steps with and without a generation check.
+
+```sh
+pnpm bombadil check examples/models/inbox.bombadil.ts --seed 12 --runs 5 --steps 18
+```
+
 ## More properties to try
 
 | Property                                                                 | Example                                                             |
