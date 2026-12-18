@@ -1,6 +1,6 @@
 {
   "name": "@preact-bombadil/signals",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Property tests for Preact Signals and createModel stores",
   "type": "module",
   "exports": {
