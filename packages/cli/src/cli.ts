@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runVitest, writeRegression } from './regression.js';
 import { explore, confirmInBrowser } from './explore.js';
@@ -11,7 +11,8 @@ const help = `Usage:
   preact-bombadil explore <scenario.tsx> [--time-limit 10s] [--headed]
   preact-bombadil check <scenario.ts> [--seed 42] [--runs 25] [--steps 30] [--dom]
 
-Both modes support --out <artifact-directory> and --write-test <path.test.ts>.
+Use --save for a sibling <name>.regression.test.ts or --write-test <path.test.ts>.
+Both modes support --out <artifact-directory>. Existing tests are never overwritten.
 Use --require-action <name> repeatedly to require key interactions for a pass.
 Use --max-shrinks <count> to limit reduction attempts (default 200, 0 to skip).
 By default, verified failures produce a regression.ts preview in the run directory.
@@ -58,6 +59,7 @@ async function main() {
       'time-limit': { type: 'string' },
       out: { type: 'string', default: '.bombadil' },
       'write-test': { type: 'string' },
+      save: { type: 'boolean' },
       'max-shrinks': { type: 'string' },
       'require-action': { type: 'string', multiple: true },
       headed: { type: 'boolean' },
@@ -80,6 +82,8 @@ async function main() {
       throw new Error(`--${key} is not available for ${command}.`);
   }
   const maxShrinks = numeric(values['max-shrinks']);
+  if (values.save && values['write-test'] !== undefined)
+    throw new Error('Choose either --save or --write-test <path.test.ts>.');
   function requireCoverage(hits: Record<string, number>) {
     const missed = values['require-action']?.filter(
       name => !Object.hasOwn(hits, name) || !hits[name]
@@ -160,7 +164,10 @@ async function main() {
   }
   console.error(failure.message);
   const preview = join(dir, 'regression.ts');
-  let test = values['write-test'] ?? preview;
+  const stem = basename(file).replace(/(?:\.bombadil)?\.[^.]+$/, '');
+  let test = values.save
+    ? join(dirname(file), stem + '.regression.test.ts')
+    : (values['write-test'] ?? preview);
   try {
     await writeRegression(file, test, environment, failure);
   } catch (error) {

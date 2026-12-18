@@ -132,3 +132,39 @@ test('recovers the original seeded steps if a reduction depended on the previous
   assert.match(log, /Keeping all original steps/);
   assert.match(run(1, vitest, 'run', regression), /Property "safe" failed/);
 });
+
+test('--save emits a sibling regression for a discovered model action and preserves existing work', t => {
+  const { scenario } = workspace(t, 'ts');
+  const cli = 'packages/cli/bin/preact-bombadil.mjs';
+  const testFile = scenario.replace('.bombadil.ts', '.regression.test.ts');
+  const source = `
+    import {signal} from '@preact/signals';
+    import {autoModel} from '@preact-bombadil/signals';
+    export default autoModel({create(){
+      const total=signal(1);
+      return {total,divide(){total.value /= 0}};
+    }});
+  `;
+  writeFileSync(scenario, source);
+  const args = [
+    cli,
+    'check',
+    scenario,
+    '--save',
+    '--seed',
+    '5',
+    '--out',
+    scenario + '-artifacts'
+  ];
+  assert.match(
+    run(1, ...args, '--write-test', testFile),
+    /either --save or --write-test/
+  );
+  assert.match(run(2, ...args), /Wrote .*control.regression.test.ts/);
+  assert.match(run(1, vitest, 'run', testFile), /model.total is Infinity/);
+  writeFileSync(testFile, readFileSync(testFile, 'utf8') + '\n// retained');
+  assert.match(run(2, ...args), /Keeping existing/);
+  assert.match(readFileSync(testFile, 'utf8'), /retained/);
+  writeFileSync(scenario, source.replace('/= 0', '/= 2'));
+  run(0, vitest, 'run', testFile);
+});
