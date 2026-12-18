@@ -1,0 +1,28 @@
+{
+  "name": "@preact-bombadil/signals",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Property tests for Preact Signals and createModel stores",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@preact-bombadil/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@preact/signals-core": "^1.14.5"
+  },
+  "devDependencies": {
+    "@preact/signals-core": "^1.15.0"
+  }
+}
