@@ -37,7 +37,7 @@ pnpm exec vitest run examples/models/cart-bug.test.ts
 1. The runner records action names and concrete JSON inputs up to the first failing property.
 2. The reducer tries deleting chunks of actions. It only accepts a candidate that still fails the same property with the same failure kind. Disabled actions, a different property, or a switch from returning false to throwing an exception disqualify a candidate.
 3. The CLI repeats the candidate in a fresh Vitest process. For a browser finding, it also drives those steps again in a fresh Chrome session. If the shorter trace diverges, it tries the original steps from the seeded run or browser.
-4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. Renaming or removing the original property makes the test fail explicitly. Fix the bug and keep the test with the scenario.
+4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. Renaming or removing the original property makes the test fail explicitly. If a fix disables or removes a control, the recorded interaction can become impossible. Replay raises `InvalidStep` in that case. Replace the impossible step with a check that the control is disabled or absent.
 
 By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. If that path exists the CLI keeps the file intact and writes a preview instead. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
 
@@ -67,3 +67,4 @@ Each CLI invocation uses a new directory under `.bombadil/` or the path passed t
 - Vitest simulates clicks with Testing Library. Native trust, geometry and browser default behavior may differ. The extra Chrome replay protects against a reduction that only fails in jsdom.
 - Reductions remove actions and preserve their arguments. The result can still contain redundant steps, especially when request IDs depend on earlier actions or the shrink budget runs out.
 - Keep shared state, uncontrolled timers and real network responses out of a scenario. Use the [request helper and cleanup hooks](scenarios.md) to make the order of events explicit.
+- Exploration in Vitest uses the requested run, step and reduction budgets without a fixed wall-clock cutoff. Each action needs to complete on its own. If a check is slow, use smaller `--runs`, `--steps` or `--max-shrinks` values. Ordinary tests in your project still use your Vitest timeout.

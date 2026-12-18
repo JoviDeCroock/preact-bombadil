@@ -43,7 +43,9 @@ export class InvalidStep extends Error {
     readonly step: Step,
     position: number
   ) {
-    super(`Action ${JSON.stringify(step)} is unavailable at step ${position}`);
+    super(
+      `Action ${JSON.stringify(step)} is unavailable at step ${position}. If the fix removed or disabled a control, update the regression to check that behavior.`
+    );
   }
 }
 

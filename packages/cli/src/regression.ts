@@ -65,10 +65,11 @@ import { writeFileSync } from 'node:fs';
 import { evaluate } from ${specifier(probe, worker)};
 import scenario from ${specifier(probe, task.kind === 'replay' ? scenarioModule(file) : file)};
 
-test('explore and verify scenario', async () => {
+// The runner budgets exploration by actions and reduction attempts.
+test('explore and verify scenario', {timeout: 0}, async () => {
   const verdict=await evaluate(scenario, JSON.parse(${JSON.stringify(JSON.stringify(task))}));
   writeFileSync(${JSON.stringify(result)}, JSON.stringify(verdict,null,2)+'\\n');
-}, 60000);
+});
 `;
   await writeFile(probe, source, { flag: 'wx' });
   try {
