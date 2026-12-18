@@ -17,7 +17,9 @@
     "test:cli": "pnpm build && node --test scripts/check-e2e.mjs",
     "pack:local": "pnpm build && pnpm --filter \"./packages/*\" pack --pack-destination .bombadil/packages",
     "changeset": "changeset",
-    "version": "changeset version"
+    "version": "changeset version",
+    "release:dry-run": "pnpm build && node .github/scripts/stage-packages.mjs --dry-run",
+    "release": "pnpm verify && node .github/scripts/stage-packages.mjs --stage"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",
