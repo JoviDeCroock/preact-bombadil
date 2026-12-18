@@ -140,3 +140,67 @@ it('waits for user interactions before observing and avoids double-firing a nati
   await session.dispose();
   expect(clicked).toHaveBeenCalledOnce();
 });
+
+it('sees controls rendered into a portal and removes them on disposal', async () => {
+  const { createPortal } = await import('preact');
+  function Dialog() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open</button>
+        {open &&
+          createPortal(
+            <dialog open>
+              <button onClick={() => setOpen(false)}>Close</button>
+            </dialog>,
+            document.body
+          )}
+      </>
+    );
+  }
+  const scenario = defineComponent({
+    render: () => <Dialog />,
+    actions: ({ click, screen }) => ({
+      open: click(screen.getByRole('button', { name: 'Open' })),
+      close: click(screen.queryByRole('button', { name: 'Close' }))
+    }),
+    properties: { oneDialog: ({ screen }) => screen.queryAllByRole('dialog').length <= 1 }
+  });
+  await scenario.replay(['open', 'close', 'open']);
+  expect(document.body.children).toHaveLength(0);
+});
+
+it('offers only interactive clicks, including explicitly aria-disabled but clickable controls', async () => {
+  const scenario = defineComponent({
+    render: () => (
+      <>
+        <button disabled>Disabled</button>
+        <div inert>
+          <button>Inert</button>
+        </div>
+        <button hidden>Hidden</button>
+        <div style={{ display: 'none' }}>
+          <button>Invisible</button>
+        </div>
+        <button style={{ pointerEvents: 'none' }}>No pointer</button>
+        <button aria-disabled="true">Custom guard</button>
+      </>
+    ),
+    actions: ({ click, root }) =>
+      Object.fromEntries(
+        Array.from(root.querySelectorAll('button'), el => [el.textContent!, click(el)])
+      ),
+    properties: { ok: () => true }
+  });
+  const session = await scenario.open();
+  expect(session.offers().map(x => x.step)).toEqual(['Custom guard']);
+  await session.dispose();
+});
+
+it('records callback arguments without losing the return value', () => {
+  const square = callback((n: number) => n * n);
+  expect(square(3)).toBe(9);
+  expect(square.calls).toEqual([[3]]);
+  square.clear();
+  expect(square.calls).toEqual([]);
+});

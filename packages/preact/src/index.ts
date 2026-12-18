@@ -1,3 +1,4 @@
+import { interaction } from './act.js';
 import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import { within } from '@testing-library/dom';
@@ -50,11 +51,11 @@ export function defineComponent<P extends object = {}>({
   return defineScenario<Fixture<P>>({
     ...rules,
     environment: 'jsdom',
-    perform: act,
+    perform: interaction,
     settle:
       settle &&
       (fixture =>
-        act(async () => {
+        interaction(async () => {
           await settle(fixture);
         })),
     async setup(scope) {
@@ -63,7 +64,7 @@ export function defineComponent<P extends object = {}>({
       document.body.appendChild(root);
       scope.onCleanup(() => root.remove());
       const user = userEvent.setup({ document });
-      const screen = within(root);
+      const screen = within(document.body);
       let mounted = false;
       function mount() {
         mounted = true;
@@ -75,7 +76,19 @@ export function defineComponent<P extends object = {}>({
         render(null, root);
       }
       function click(target: Element | null): Interaction | false {
-        if (!target || target.matches(':disabled')) return false;
+        if (
+          !target ||
+          !target.isConnected ||
+          target.closest('[inert], [hidden], button:disabled') ||
+          target.matches(':disabled, input[type="hidden"]')
+        )
+          return false;
+        const style = getComputedStyle(target);
+        if (style.visibility !== 'visible' || style.pointerEvents === 'none')
+          return false;
+        for (let node: Element | null = target; node; node = node.parentElement) {
+          if (getComputedStyle(node).display === 'none') return false;
+        }
         return { target, run: () => user.click(target) };
       }
       scope.onCleanup(() => act(unmount));
@@ -112,12 +125,14 @@ export function defineComponent<P extends object = {}>({
 }
 
 /** A callback whose arguments are available to properties in browsers and Vitest. */
-export function callback<Args extends unknown[] = []>(handler?: (...args: Args) => void) {
+export function callback<Args extends unknown[] = [], Result = void>(
+  handler?: (...args: Args) => Result
+) {
   const calls: Args[] = [];
   return Object.assign(
     (...args: Args) => {
       calls.push(args);
-      handler?.(...args);
+      return handler?.(...args);
     },
     {
       calls: calls as readonly (readonly [...Args])[],
