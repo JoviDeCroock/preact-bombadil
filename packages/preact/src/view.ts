@@ -8,6 +8,7 @@ import type {
   StepsFor
 } from '@preact-bombadil/core';
 import { defineComponent, type Fixture } from './index.js';
+import { bindings, pair, type Controls } from './controls.js';
 
 type View<M> = Pick<
   Fixture<{ model: M }>,
@@ -19,6 +20,8 @@ export interface ViewOptions<M, A extends ActionMap> {
   project?: (root: HTMLDivElement) => string | number | boolean | null;
   /** Use UI actions instead of direct model commands. */
   actions?: (view: View<M>) => A;
+  /** Drive real controls and compare their effects with an independent model. */
+  controls?: Controls<A>;
   properties?: Record<string, Property<View<M>>>;
 }
 
@@ -58,11 +61,12 @@ export function defineModelView<
   B extends ActionMap
 >(
   scenario: { readonly definition: Definition<M, A> },
-  options: ViewOptions<M, B> & Required<Pick<ViewOptions<M, B>, 'actions'>>
+  options: ViewOptions<M, B> &
+    Required<Pick<ViewOptions<M, B>, 'actions'>> & { controls?: never }
 ): Scenario<StepsFor<B>>;
 export function defineModelView<M extends object, A extends ActionMap>(
   scenario: { readonly definition: Definition<M, A> },
-  options: Omit<ViewOptions<M, A>, 'actions'> & { actions?: never }
+  options: Omit<ViewOptions<M, NoInfer<A>>, 'actions'> & { actions?: never }
 ): Scenario<StepsFor<A>>;
 export function defineModelView<M extends object>(
   scenario: { readonly definition: Definition<M> },
@@ -72,7 +76,11 @@ export function defineModelView<M extends object>(
   const Render = ({ model }: { model: M }) => options.render(model);
   const tree = (model: M) => createElement(Render, { model });
   const { definition } = scenario;
-  type Context = Fixture<{ model: M }>;
+  if (options.controls && options.actions)
+    throw new Error('Choose either controls or actions');
+  const controls = options.controls && bindings(options.controls);
+  type Props = { model: M; paired?: ReturnType<typeof pair<M>> };
+  type Context = Fixture<Props>;
   const view = (ctx: Context): View<M> => ({
     model: ctx.props.model,
     root: ctx.root,
@@ -91,8 +99,16 @@ export function defineModelView<M extends object>(
   }
   if ('matchesFreshRender' in properties)
     throw new Error('matchesFreshRender is provided automatically');
+  if (controls) {
+    if ('matchesModelCommand' in properties || 'controlsMatchModel' in properties)
+      throw new Error(
+        'matchesModelCommand and controlsMatchModel are provided automatically'
+      );
+    properties.matchesModelCommand = ctx => ctx.props.paired!.compare();
+    properties.controlsMatchModel = ctx => ctx.props.paired!.connect(ctx);
+  }
+  const project = options.project ?? dom;
   properties.matchesFreshRender = async ({ root, props }) => {
-    const project = options.project ?? dom;
     const actual = project(root);
     if (actual === undefined) throw new Error('View projection returned undefined');
     const fresh = document.createElement('div');
@@ -108,12 +124,27 @@ export function defineModelView<M extends object>(
       await act(() => render(null, fresh));
     }
   };
-  return defineComponent<{ model: M }>({
-    props: async scope => ({ model: await definition.setup(scope) }),
+  return defineComponent<Props>({
+    props: async scope => {
+      const model = await definition.setup(scope);
+      if (!controls) return { model };
+      const reference = await definition.setup(scope);
+      return { model, paired: pair(definition, model, reference, controls) };
+    },
     render: ({ model }) => tree(model),
-    settle: ctx => definition.settle?.(ctx.props.model),
+    observe: ctx => ({
+      model: definition.observe?.(ctx.props.model) ?? null,
+      view: project(ctx.root)
+    }),
+    async settle(ctx, step) {
+      await definition.settle?.(ctx.props.model, step);
+      await ctx.props.paired?.settle(step);
+    },
     actions: ctx =>
-      options.actions ? options.actions(view(ctx)) : definition.actions(ctx.props.model),
+      ctx.props.paired?.actions() ??
+      (options.actions
+        ? options.actions(view(ctx))
+        : definition.actions(ctx.props.model)),
     properties
   });
 }

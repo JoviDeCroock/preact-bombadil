@@ -209,3 +209,26 @@ export default toggleView(false);`;
   writeFileSync(scenario, source.replace('false', 'true'));
   run(0, vitest, 'run', regression);
 });
+
+test('pairs trusted clicks with reference commands even when the real handler does nothing', t => {
+  const { scenario, regression, explore } = workspace(t);
+  const source = `
+    import {defineModelView} from 'preact-bombadil';
+    import {stepper} from '../stepper.bombadil.js';
+    export default defineModelView(stepper,{
+      render:m=><button disabled={m.quantity.value===2} onClick={undefined}>Add</button>,
+      controls:{add:'Add'}
+    });
+  `;
+  writeFileSync(scenario, source);
+  const { read } = explore();
+  for (const name of ['report.json', 'replay/report.json']) {
+    const report = read(name);
+    assert.equal(report.clicks, 1);
+    assert.equal(report.failure.property, 'matchesModelCommand');
+    assert.deepEqual(report.failure.steps, ['add']);
+  }
+  assert.match(run(1, vitest, 'run', regression), /UI model: .*0.*Expected model: .*1/);
+  writeFileSync(scenario, source.replace('onClick={undefined}', 'onClick={m.add}'));
+  run(0, vitest, 'run', regression);
+});

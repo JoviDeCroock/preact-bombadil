@@ -17,8 +17,11 @@ import {
 } from '@preact-bombadil/core';
 
 export { defineModelView, type ViewOptions } from './view.js';
+export type { Controls } from './controls.js';
 
 export {
+  catalog,
+  type CatalogOptions,
   check,
   choose,
   confirm,
@@ -70,9 +73,9 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
     perform: interaction,
     // Effects can start new promise chains when act flushes a render, including
     // the very first mount. Flush their updates before reading any property.
-    settle: fixture =>
+    settle: (fixture, step) =>
       interaction(async () => {
-        await settle?.(fixture);
+        await settle?.(fixture, step);
       }),
     async setup(scope) {
       let props: P = initialProps ? await initialProps(scope) : ({} as P);
