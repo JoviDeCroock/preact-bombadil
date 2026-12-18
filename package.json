@@ -15,9 +15,13 @@
     "bombadil": "node packages/cli/bin/preact-bombadil.mjs",
     "test:browser": "pnpm build && node --test scripts/browser-e2e.mjs",
     "test:cli": "pnpm build && node --test scripts/check-e2e.mjs",
-    "pack:local": "pnpm build && pnpm --filter \"./packages/*\" pack --pack-destination .bombadil/packages"
+    "pack:local": "pnpm build && pnpm --filter \"./packages/*\" pack --pack-destination .bombadil/packages",
+    "changeset": "changeset",
+    "version": "changeset version"
   },
   "devDependencies": {
+    "@changesets/changelog-github": "^2.0.1",
+    "@changesets/cli": "^3.2.0",
     "@types/node": "^22.20.8",
     "jsdom": "27.4.0",
     "prettier": "^3.10.3",

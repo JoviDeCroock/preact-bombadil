@@ -2,7 +2,6 @@
   "name": "@preact-bombadil/core",
   "version": "0.0.0",
   "type": "module",
-  "private": true,
   "description": "Property scenarios and semantic replay without a DOM",
   "exports": {
     ".": {
@@ -15,5 +14,13 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JoviDeCroock/preact-bombadil.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

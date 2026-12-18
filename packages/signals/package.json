@@ -1,7 +1,6 @@
 {
   "name": "@preact-bombadil/signals",
   "version": "0.0.0",
-  "private": true,
   "description": "Property tests for Preact Signals and createModel stores",
   "type": "module",
   "exports": {
@@ -24,5 +23,13 @@
   },
   "devDependencies": {
     "@preact/signals-core": "^1.15.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JoviDeCroock/preact-bombadil.git",
+    "directory": "packages/signals"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
