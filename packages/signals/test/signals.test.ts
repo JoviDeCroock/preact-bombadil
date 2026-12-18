@@ -111,3 +111,32 @@ it('shrinks a deliberately stale computed total down to a single price change', 
     steps: ['raise']
   });
 });
+
+it('preserves shape and nonreactive fields in nested snapshots', () => {
+  const created = new Date(0);
+  const fees = new Map([['fee', 1]]);
+  const value = snapshot({
+    id: 42,
+    empty: null,
+    created,
+    fees,
+    rows: [
+      { count: signal(3), add() {} },
+      { count: signal(5), add() {} }
+    ]
+  });
+  expectTypeOf(value).toEqualTypeOf<{
+    id: number;
+    empty: null;
+    created: Date;
+    fees: Map<string, number>;
+    rows: Array<{ count: number }>;
+  }>();
+  expect(value).toEqual({
+    id: 42,
+    empty: null,
+    created,
+    fees,
+    rows: [{ count: 3 }, { count: 5 }]
+  });
+});
