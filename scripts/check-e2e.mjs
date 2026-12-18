@@ -168,3 +168,49 @@ test('--save emits a sibling regression for a discovered model action and preser
   writeFileSync(scenario, source.replace('/= 0', '/= 2'));
   run(0, vitest, 'run', testFile);
 });
+
+// Exercise the examples agents actually copy, including the independent assertion
+// that distinguishes a disconnected handler from a missed subscription.
+function skillExample(skill, language) {
+  const file = 'skills/preact-bombadil-' + skill + '/SKILL.md';
+  const content = readFileSync(file, 'utf8');
+  const example = content.split('```' + language + '\n')[1]?.split('```')[0];
+  assert.ok(example, 'Missing ' + language + ' example in ' + file);
+  return example;
+}
+
+test('the model skill exercises both commands with the documented budget', t => {
+  const { scenario, check } = workspace(t, 'ts', 'models');
+  writeFileSync(scenario, skillExample('models', 'ts'));
+  const { read } = check(
+    0,
+    scenario,
+    '--runs',
+    '5',
+    '--steps',
+    '10',
+    '--require-action',
+    'take',
+    '--require-action',
+    'add'
+  );
+  assert.equal(read('verification.json').actions, 50);
+});
+
+test('the view and replay skills detect stale output and a broken click independently', t => {
+  const { scenario: path } = workspace(t);
+  const target = suffix => path.replace('control.bombadil.tsx', 'toggle.' + suffix);
+  const scenario = target('bombadil.tsx');
+  const replay = target('replay.test.ts');
+  const click = target('click.test.ts');
+  const broken = skillExample('views', 'tsx');
+  const fixed = broken.replace('m.on.peek()', 'm.on.value');
+  writeFileSync(replay, skillExample('regressions', 'ts'));
+  writeFileSync(click, skillExample('views', 'ts'));
+  writeFileSync(scenario, broken);
+  assert.match(run(1, vitest, 'run', replay), /Property "matchesFreshRender" failed/);
+  writeFileSync(scenario, fixed);
+  run(0, vitest, 'run', replay, click);
+  writeFileSync(scenario, fixed.replace('onClick={m.toggle}', ''));
+  assert.match(run(1, vitest, 'run', click), /expected 'Off' to be 'On'/);
+});

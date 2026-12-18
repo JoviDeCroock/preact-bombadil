@@ -122,6 +122,17 @@ test('quantity stays within bounds', async () => {
 
 Read the [scenario guide](docs/scenarios.md) for action inputs, callbacks, request ordering and model lifetimes. See [running and debugging](docs/running.md) for CLI flags, limits and failure artifacts.
 
+## Agent skills
+
+The [model](skills/preact-bombadil-models/SKILL.md), [view](skills/preact-bombadil-views/SKILL.md) and [regression](skills/preact-bombadil-regressions/SKILL.md) skills teach coding agents how to use the packages in a consumer app. Install the [private packages](docs/local-install.md) separately. To copy the skills into a Codex project, run this from that project with the path to your checkout.
+
+```sh
+npx skills add /path/to/preact-bombadil --agent codex --copy \
+  --skill preact-bombadil-models preact-bombadil-views preact-bombadil-regressions
+```
+
+Try “Use $preact-bombadil-views to check whether the cart total goes stale when I change the price. Keep a verified regression if it does.” The CLI suite runs the TypeScript examples directly from the three skills.
+
 ## Workspace
 
 | Package                                      | Responsibility                                                         |

@@ -18,8 +18,8 @@ export function run(status, ...args) {
   return output;
 }
 
-export function workspace(t, extension = 'tsx') {
-  const dir = mkdtempSync('examples/components/pb-e2e-');
+export function workspace(t, extension = 'tsx', project = 'components') {
+  const dir = mkdtempSync(join('examples', project, 'pb-e2e-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const scenario = join(dir, 'control.bombadil.' + extension);
   const regression = join(dir, 'control.test.ts');
