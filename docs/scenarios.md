@@ -61,7 +61,54 @@ Use `callback<[number]>()` as a prop to record calls for a property. A handler s
 
 ## Control a timer
 
-Create a fresh `clock()` in the fixture and pass its `setTimeout` and `clearTimeout` to the application as dependencies. Offer an action like `expire: time.pending > 0 && (() => time.advance(4000))` to dismiss a four-second toast immediately. The clock starts at `time.now === 0` and drains promise work between callbacks. It works in Vitest and Chrome. Global timers, animation frames and `Date.now()` keep using host time.
+When the app accepts injected timers, pass a fresh `clock()` as a dependency. This leaves host time alone and allows a separate clock for each model.
+
+For existing code that calls global timers, use `clock(scope, { install: true })` inside `props` or `create` before constructing the app. Import `clock` from `preact-bombadil` or `@preact-bombadil/signals`. The [toast scenario](../examples/components/toast.bombadil.tsx) replaces a message just before the old timer expires. The replacement should get a full four seconds.
+
+```ts
+await toast.replay([['advance', 3999], 'replace', ['advance', 1], ['advance', 3999]]);
+```
+
+- Offer time as an action, such as `advance: choose([1, 3999, 4000], ms => props.time.advance(ms))`. The clock runs callbacks in deadline order and drains promise work between them. A poll that starts a request needs a separate response action. An action waiting on a future timer prevents the runner from reaching the advance step.
+- The installed clock controls `setTimeout`, `setInterval`, their clear functions, `Date.now()`, `Date()` and `new Date()` in the fixture's global environment. The initial time defaults to zero. Set `now` in milliseconds to start at a fixed date. Use `time.now` and `time.pending` to inspect it. Add them to a custom `observe` if they affect the states you want to distinguish in a catalog.
+- Timer handles are numbers. Use function callbacks and avoid Node-specific handle methods. Code that captured a timer before setup, animation frames, `performance.now()` and the runner's timeouts still use host time.
+- The fixture clears pending timers and restores globals on cleanup, including failed attempts. Use one installation at a time. Avoid combining it with Vitest fake timers, concurrent scenarios or paired models. For paired models inject one clock per store.
+
+## Simulate dialog and popover state in jsdom
+
+Use `installDomShims` from `preact-bombadil` when testing how a component responds to explicit opens and closes. Call it in `props` before the first render. Chrome keeps its native APIs.
+
+```tsx
+import { defineComponent, installDomShims } from 'preact-bombadil';
+
+export default defineComponent({
+  props(scope) {
+    installDomShims(scope, { popover: false });
+    return { events: { requested: 0, closed: 0 } };
+  },
+  render: ({ events }) => <dialog onClose={() => events.closed++}>Confirm</dialog>,
+  actions: ({ root, props }) => {
+    const dialog = root.querySelector('dialog')!;
+    return {
+      open: !dialog.open && (() => dialog.showModal()),
+      close:
+        dialog.open &&
+        (() => {
+          props.events.requested++;
+          dialog.close();
+          dialog.close();
+        })
+    };
+  },
+  properties: { oneClose: ({ props }) => props.events.closed === props.events.requested }
+});
+```
+
+Omit the options for both families or pass `{ dialog: false }` for popovers alone. Each family installs only when all three methods are absent. A partial polyfill may still leave gaps. Run these fixtures sequentially in one document. Cleanup restores the prototypes and removes temporary styles.
+
+- Dialogs support `show()`, `showModal()`, `close(value?)`, `open`, `returnValue` and a deferred `close` event. Closing an already closed dialog does nothing.
+- Manual popovers support `showPopover()`, `hidePopover()`, `togglePopover()`, `beforetoggle` and deferred `toggle` events. Use the standalone selector in `panel.matches(':popover-open')` or `root.querySelector(':popover-open')`. Compound selectors and CSS pseudo-class rules are outside the shim. The shim uses a temporary data attribute on open panels.
+- Use `explore` in Chrome to test focus, modal blocking, automatic dismissal, trusted Escape presses and user activation. A replay that calls `dialog.close()` directly can test the component's reaction to a close event. It cannot establish that the browser would have closed the dialog.
 
 ## Control fetch
 
