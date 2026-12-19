@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, expectTypeOf, it } from 'vitest';
 import {
   defineScenario,
   fakeFetch,
@@ -31,6 +31,9 @@ it('captures independent send-time snapshots and resolves stable lanes in either
       lane: call => call.method + ' ' + call.headers.get('x-team'),
       capture: () => server
     });
+    expectTypeOf<(typeof net.pending)[number]['input']['snapshot']>().toEqualTypeOf<
+      typeof server
+    >();
     const first = fetch('items?x=1', { headers: { 'X-Team': 'A' } });
     server.items.push('second');
     const second = fetch(
@@ -66,6 +69,13 @@ it('supports explicit injection, JSON bodies, nested sends, and transport failur
   const { scope, dispose } = fixture();
   const real = globalThis.fetch;
   const net = fakeFetch(scope, { install: false });
+  expectTypeOf<
+    (typeof net.pending)[number]['input']['snapshot']
+  >().toEqualTypeOf<undefined>();
+  const optional = fakeFetch<string>(scope, { install: false });
+  expectTypeOf<(typeof optional.pending)[number]['input']['snapshot']>().toEqualTypeOf<
+    string | undefined
+  >();
   expect(globalThis.fetch).toBe(real);
   const post = net
     .fetch('/messages', { method: 'post', body: JSON.stringify({ name: 'one' }) })

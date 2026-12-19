@@ -17,7 +17,7 @@ export interface FetchRequest<T> extends FetchCall {
   readonly snapshot: T;
 }
 
-export interface FetchOptions<T> {
+export interface FetchOptions<T = undefined> {
   /** Set to false to inject the returned fetch function without replacing global fetch. */
   install?: boolean;
   baseURL?: string | URL;
@@ -30,7 +30,19 @@ export interface FetchOptions<T> {
 let installed = false;
 
 /** Control real Request and Response objects without performing network I/O. */
-export function fakeFetch<T = undefined>(scope: Scope, options: FetchOptions<T> = {}) {
+export function fakeFetch<T>(
+  scope: Scope,
+  options: FetchOptions<T> & { capture: (call: FetchCall) => T }
+): ReturnType<typeof createFetch<T>>;
+export function fakeFetch<T = undefined>(
+  scope: Scope,
+  options?: FetchOptions<T>
+): ReturnType<typeof createFetch<T | undefined>>;
+export function fakeFetch<T>(scope: Scope, options: FetchOptions<T> = {}) {
+  return createFetch(scope, options);
+}
+
+function createFetch<T>(scope: Scope, options: FetchOptions<T>) {
   const install = options.install !== false;
   if (install && installed)
     throw new Error(
