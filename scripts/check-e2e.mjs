@@ -420,3 +420,69 @@ test('reports skipped properties and enforces coverage on check and catalog', t 
   const result = catalog(0, scenario, '--require-property', 'done');
   assert.equal(result.read('verification.json').coverage.missed.skipped, 2);
 });
+test('saves an earlier confirmed finding, groups a second trace and rechecks before writing', async t => {
+  const { scenario, check } = workspace(t, 'ts', 'models');
+  const cli = 'packages/cli/bin/preact-bombadil.mjs';
+  const suite = scenario.replace('.bombadil.ts', '.regression.test.ts');
+  const out = scenario + '-saved';
+  const source = `
+    import {defineModel,when} from '@preact-bombadil/signals';
+    export default defineModel({
+      create:()=>({n:0}),
+      actions:m=>({subtract:()=>m.n--,reset:()=>{m.n=-2}}),
+      properties:{nonNegative:when(m=>m.n!==0,m=>m.n>=0)}
+    });
+  `;
+  writeFileSync(scenario, source);
+  const { read, artifacts } = check(2, scenario, '--steps', '1');
+  assert.deepEqual(read('finding.json').steps, ['subtract']);
+  assert.deepEqual(read('verification.json').coverage.nonNegative, {
+    checked: 1,
+    skipped: 1,
+    afterAction: 1
+  });
+  const save = [
+    cli,
+    'save',
+    scenario,
+    '--from',
+    artifacts,
+    '--out',
+    out,
+    '--title',
+    'subtracting cannot overdraw'
+  ];
+  assert.match(run(0, ...save), /Wrote .*regression.test.ts/);
+  const first = readFileSync(suite, 'utf8');
+  assert.match(first, /subtracting cannot overdraw/);
+  assert.match(
+    run(
+      2,
+      cli,
+      'check',
+      scenario,
+      '--save',
+      '--seed',
+      '1024',
+      '--steps',
+      '1',
+      '--out',
+      out,
+      '--title',
+      'reset respects the minimum'
+    ),
+    /Appended to/
+  );
+  const grouped = readFileSync(suite, 'utf8');
+  assert.ok(grouped.startsWith(first));
+  assert.match(grouped, /reset respects the minimum/);
+  assert.equal(grouped.match(/scenario\.replay/g)?.length, 2);
+  assert.match(run(1, vitest, 'run', suite), /2 failed/);
+  assert.ok(
+    await formatted(grouped, { ...(await resolveConfig(suite)), filepath: suite })
+  );
+  writeFileSync(scenario, source.replace('m.n--', 'm.n++').replace('m.n=-2', 'm.n=2'));
+  run(0, vitest, 'run', suite);
+  assert.match(run(1, ...save), /no longer reproduces/);
+  assert.equal(readFileSync(suite, 'utf8'), grouped);
+});

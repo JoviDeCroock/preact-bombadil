@@ -28,26 +28,41 @@ function literal(step: Step) {
   return text.includes('"__proto__":') ? `JSON.parse(${JSON.stringify(text)})` : text;
 }
 
-export function regressionSource(
-  file: string,
-  test: string,
-  environment: Report['replayEnvironment'],
-  failure: Failure
-) {
+function describeStep(step: Step) {
+  if (typeof step === 'string') return step;
+  const [name, input] = step;
+  const value = JSON.stringify(input);
+  return value.length <= 28 ? name + '(' + value + ')' : name;
+}
+
+export function regressionCase(file: string, failure: Failure, title?: string) {
   const { property, steps } = failure;
   const name = basename(file).replace(/(?:\.bombadil)?\.[^.]+$/, '');
   const body = steps.length
     ? '[\n' + steps.map(step => '    ' + literal(step)).join(',\n') + '\n  ]'
     : '[]';
-  const module = scenarioModule(file);
-  return `// @vitest-environment ${environment}
-import { test } from 'vitest';
-import scenario from ${specifier(test, module)};
-
-test(${JSON.stringify(name + ' · ' + property)}, async () => {
+  const actions = steps.map(describeStep);
+  const trail =
+    actions.length > 4 ? [...actions.slice(0, 2), '…', ...actions.slice(-2)] : actions;
+  const description = title ?? property + ' (' + (trail.join(' → ') || 'setup') + ')';
+  return `test(${JSON.stringify(name + ' · ' + description)}, async () => {
   await scenario.replay(${body}, { property: ${JSON.stringify(property)} });
 });
 `;
+}
+
+export function regressionSource(
+  file: string,
+  test: string,
+  environment: Report['replayEnvironment'],
+  failure: Failure,
+  title?: string
+) {
+  return `// @vitest-environment ${environment}
+import { test } from 'vitest';
+import scenario from ${specifier(test, scenarioModule(file))};
+
+${regressionCase(file, failure, title)}`;
 }
 
 // Keep the scenario and worker imports out of the test tree. Even after an
@@ -112,7 +127,7 @@ test.skipIf(process.env.PREACT_BOMBADIL_ID !== '${id}')('explore and verify scen
 }
 
 /** Use a project-local formatter, including oxfmt's normal configuration discovery. */
-async function formatRegression(file: string, test: string, source: string) {
+export async function formatRegression(file: string, test: string, source: string) {
   const local = createRequire(resolve(file));
   let ox: string | undefined;
   try {
@@ -158,10 +173,11 @@ export async function writeRegression(
   file: string,
   test: string,
   environment: Report['replayEnvironment'],
-  failure: Failure
+  failure: Failure,
+  title?: string
 ) {
   await mkdir(dirname(test), { recursive: true });
-  const source = regressionSource(file, test, environment, failure);
+  const source = regressionSource(file, test, environment, failure, title);
   await writeFile(test, await formatRegression(file, test, source), { flag: 'wx' });
 }
 

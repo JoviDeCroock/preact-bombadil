@@ -1,8 +1,9 @@
 import { handleInterrupts } from './process.js';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { runVitest, writeRegression, savePath } from './regression.js';
+import { readFinding, recordFinding, saveSuite } from './suite.js';
+import { runVitest, writeRegression } from './regression.js';
 import { explore, confirmInBrowser, minimizeInBrowser } from './explore.js';
 import {
   requireProperties,
@@ -16,8 +17,10 @@ const help = `Usage:
   preact-bombadil explore <scenario.tsx> [--time-limit 10s] [--headed]
   preact-bombadil check <scenario.ts> [--seed 42] [--runs 25] [--steps 30] [--dom]
   preact-bombadil catalog <scenario.ts> [--dom] [--max-depth 12] [--max-states 100] [--max-transitions 500]
+  preact-bombadil save <scenario.tsx> --from <run-directory> [--title <description>]
 
-Use --save for a sibling <name>.regression.test.ts or --write-test <path.test.ts>.
+Use --save to group confirmed cases in a sibling <name>.regression.test.ts.
+Use --title <description> to name a case or --write-test <path.test.ts> for a new file.
 All modes support --out <artifact-directory>. Existing tests are never overwritten.
 Use --require-action <name> repeatedly to require key interactions for a pass.
 Use --require-property <name> repeatedly to require at least one evaluation.
@@ -94,6 +97,8 @@ async function main() {
       out: { type: 'string', default: '.bombadil' },
       'write-test': { type: 'string' },
       save: { type: 'boolean' },
+      title: { type: 'string' },
+      from: { type: 'string' },
       'max-shrinks': { type: 'string' },
       'max-depth': { type: 'string' },
       'max-states': { type: 'string' },
@@ -114,10 +119,17 @@ async function main() {
   if (
     !file ||
     positionals.length !== 2 ||
-    !['explore', 'check', 'catalog'].includes(command)
+    !['explore', 'check', 'catalog', 'save'].includes(command)
   )
     throw new Error(help);
+  if (values.title !== undefined && !values.title.trim())
+    throw new Error('Provide a non-empty --title.');
+  if (command === 'save' && !values.from)
+    throw new Error('Use save <scenario> --from <run-directory>.');
   const incompatible = [
+    ...(command === 'save'
+      ? ['save', 'max-shrinks', 'require-property', 'require-action', 'dom']
+      : ['from']),
     ...(command === 'explore' ? ['dom'] : ['time-limit', 'headed']),
     ...(command === 'check' ? [] : ['seed', 'runs', 'steps']),
     ...(command === 'catalog' ? [] : ['max-depth', 'max-states', 'max-transitions'])
@@ -144,6 +156,45 @@ async function main() {
     await writeFile(join(ignored, '.gitignore'), '*\n', { flag: 'wx' });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  const title = values.title?.trim();
+  const emit = async (
+    environment: Scenario['environment'],
+    browser: boolean,
+    failure: NonNullable<Report['failure']>
+  ) => {
+    await recordFinding(dir, file, environment, browser, failure);
+    const preview = join(dir, 'regression.ts');
+    const grouped = values.save || (command === 'save' && !values['write-test']);
+    try {
+      if (grouped) {
+        const result = await saveSuite(file, environment, failure, title);
+        if (!result.duplicate) {
+          console.log((result.appended ? 'Appended to ' : 'Wrote ') + result.test);
+          return;
+        }
+        console.warn(
+          'Keeping existing ' + result.test + '. This replay is already saved.'
+        );
+      } else if (values['write-test']) {
+        await writeRegression(file, values['write-test'], environment, failure, title);
+        console.log('Wrote ' + values['write-test']);
+        return;
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      console.warn('Keeping existing test. Saving a preview instead.');
+      if (command === 'save') process.exitCode = 1;
+    }
+    await writeRegression(file, preview, environment, failure, title);
+    console.log('Wrote ' + preview);
+  };
+  if (command === 'save') {
+    const { environment, browser, failure } = await readFinding(values.from!, file);
+    console.log('Rechecking the recorded steps. Artifacts in ' + dir);
+    if (!(await reproduce(dir, file, environment, failure, browser, false)))
+      throw new Error('The saved finding no longer reproduces. No test written.');
+    return emit(environment, browser, failure);
   }
   let task: Task;
   let environment: Scenario['environment'];
@@ -277,26 +328,7 @@ async function main() {
     console.log(`Reduced ${original.steps.length} actions to ${failure.steps.length}.`);
   }
   console.error(failure.message);
-  const preview = join(dir, 'regression.ts');
-  const stem = basename(file).replace(/(?:\.bombadil)?\.[^.]+$/, '');
-  let test = values.save
-    ? await savePath(
-        file,
-        join(dirname(file), stem + '.regression.test.ts'),
-        environment,
-        failure
-      )
-    : (values['write-test'] ?? preview);
-  try {
-    await writeRegression(file, test, environment, failure);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || test === preview)
-      throw error;
-    console.warn(`Keeping existing ${test}. Saving a preview instead.`);
-    test = preview;
-    await writeRegression(file, test, environment, failure);
-  }
-  console.log(`Wrote ${test}`);
+  await emit(environment, browser, failure);
 }
 handleInterrupts();
 main().catch(error => {
