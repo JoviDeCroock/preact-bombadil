@@ -4,6 +4,12 @@ import quote from './quote.bombadil.js';
 import broken from './quote-bug.bombadil.js';
 
 it('catches a stale quote when the user has already switched currency', async () => {
+  const early = ['switchCurrency', ['respond', 'EUR']] as const;
+  await expect(broken.replay(early)).rejects.toMatchObject({
+    property: 'selectedCurrency',
+    steps: early
+  });
+  await quote.replay(early, { property: 'selectedCurrency' });
   const steps = ['switchCurrency', ['respond', 'USD'], ['respond', 'EUR']] as const;
   await expect(broken.replay(steps)).rejects.toMatchObject({
     property: 'selectedCurrency'

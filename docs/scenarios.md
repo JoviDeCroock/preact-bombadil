@@ -102,13 +102,13 @@ Keep invariants such as “never show another account's data” active during lo
 properties: {
   stopsLoading: whenSettled(m => m.net, m => !m.store.loading.peek()),
   selectedCurrency: when(
-    m => !m.store.loading.peek() && m.store.displayed.peek() !== null,
-    m => m.store.displayed.peek() === m.store.currency.peek()
+    m => m.selected !== null,
+    m => m.store.displayed.peek() === null || m.store.displayed.peek() === m.selected
   )
 }
 ```
 
-`when` takes a synchronous boolean guard. `whenSettled` tests whether one `requests()` or `fakeFetch()` queue is empty at that observation. It never waits for the next action. Use [property coverage](running.md#check-which-properties-ran) to see how often a check ran. To prove a specific order, replay the sequence and require the property on the final step.
+`when` takes a synchronous boolean guard. `whenSettled` tests whether one `requests()` or `fakeFetch()` queue is empty at that observation. It never waits for the next action. Here `selected` records the user's choice independently of the store. A guard based on whether the buggy result appeared could skip the check after the fix. Use [property coverage](running.md#check-which-properties-ran) to see how often a check ran. To prove a specific order, replay the sequence and require the property on the final step.
 
 ```ts
 await quote.replay(['switchCurrency', ['respond', 'USD'], ['respond', 'EUR']], {

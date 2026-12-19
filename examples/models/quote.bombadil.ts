@@ -10,6 +10,7 @@ function quoteStore(protect: boolean) {
   let latest = 0;
   async function load(next: Currency) {
     currency.value = next;
+    displayed.value = null;
     loading.value = true;
     const token = ++latest;
     const response = await fetch('/quote?currency=' + next);
@@ -32,16 +33,17 @@ export function quoteScenario(protect: boolean) {
       });
       const store = quoteStore(protect);
       void store.load('EUR');
-      return { net, store };
+      return { net, store, selected: null as Currency | null };
     },
-    actions: ({ net, store }) => ({
+    actions: m => ({
       switchCurrency:
-        net.pending.length < 3 &&
+        m.net.pending.length < 3 &&
         (() => {
-          void store.load(store.currency.peek() === 'EUR' ? 'USD' : 'EUR');
+          m.selected = m.selected === 'USD' ? 'EUR' : 'USD';
+          void m.store.load(m.selected);
         }),
-      respond: net.respond(call => Response.json(call.snapshot)),
-      unavailable: net.respond(() => new Response(null, { status: 503 }))
+      respond: m.net.respond(call => Response.json(call.snapshot)),
+      unavailable: m.net.respond(() => new Response(null, { status: 503 }))
     }),
     properties: {
       stopsLoading: whenSettled(
@@ -49,10 +51,17 @@ export function quoteScenario(protect: boolean) {
         m => !m.store.loading.peek()
       ),
       selectedCurrency: when(
-        m => !m.store.loading.peek() && m.store.displayed.peek() !== null,
-        ({ store }) =>
-          store.displayed.peek() === store.currency.peek() ||
-          `Showing ${store.displayed.peek()} for ${store.currency.peek()}`
+        m => m.selected !== null,
+        ({ store, selected, net }) => {
+          const shown = store.displayed.peek();
+          if (shown !== null && shown !== selected)
+            return `Showing ${shown} for ${selected}`;
+          const pending = net.pendingIn(selected!) > 0;
+          return (
+            store.loading.peek() === pending ||
+            `Loading state disagrees with pending requests for ${selected}`
+          );
+        }
       )
     }
   });
