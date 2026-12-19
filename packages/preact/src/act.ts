@@ -26,7 +26,7 @@ export function classifyHostError(error: unknown) {
     'jsdom lacks ' +
       (dialog ? 'HTMLDialogElement.' : 'HTMLElement.') +
       method +
-      '(). Use explore in Chrome or install a polyfill in Vitest setup. ' +
+      '(). Use explore in Chrome, installDomShims(scope) in props or a polyfill in Vitest setup. ' +
       error.message,
     { cause: error }
   );

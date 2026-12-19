@@ -17,6 +17,7 @@ import {
   type Scope
 } from '@preact-bombadil/core';
 
+export { installDomShims, type DomShimOptions } from './shims.js';
 export { defineModelView, type ViewOptions } from './view.js';
 export type { Controls } from './controls.js';
 
