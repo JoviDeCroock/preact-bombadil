@@ -85,14 +85,17 @@ export function requests<Input, Output>(
       return Array.from(waiting, ([id, { input }]) => ({ id, input }));
     },
     get lanes() {
+      current?.add(describe);
       return Array.from(new Set(Array.from(waiting.values(), item => item.lane)));
     },
     pendingIn(lane: string) {
+      current?.add(describe);
       let count = 0;
       for (const entry of waiting.values()) if (entry.lane === lane) count++;
       return count;
     },
     oldest(lane: string) {
+      current?.add(describe);
       for (const [id, entry] of waiting)
         if (entry.lane === lane) return { id, input: entry.input };
       throw new Error('No pending request in lane ' + lane);

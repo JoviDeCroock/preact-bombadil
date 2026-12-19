@@ -201,3 +201,24 @@ it('reports pending lanes on a skipped ordinary guard without mixing sessions', 
     'Pending requests'
   );
 });
+
+it('recognizes lane-only guard access after async setup', async () => {
+  const scenario = defineScenario({
+    async setup() {
+      await Promise.resolve();
+      const net = requests<string, string>({ lane: () => 'retry' });
+      void net.send('payload');
+      return net;
+    },
+    actions: () => ({}),
+    properties: {
+      ready: when(
+        net => net.pendingIn('retry') === 0,
+        () => true
+      )
+    }
+  });
+  await expect(scenario.replay([], { property: 'ready' })).rejects.toThrow(
+    'Pending requests: #1 ("retry")'
+  );
+});
