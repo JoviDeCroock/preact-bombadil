@@ -19,6 +19,8 @@ it('emits portable source without embedding the CLI or absolute paths', () => {
     failure
   );
   expect(text).toContain('// @vitest-environment jsdom');
+  expect(text).toContain('import { test } from "vitest";');
+  expect(text).toContain('["limit", 0]');
   expect(text).toContain('../lib/quantity.bombadil.js');
   expect(text).toContain(JSON.stringify(failure.property));
   expect(text).toContain(JSON.stringify(failure.steps[2][1]));

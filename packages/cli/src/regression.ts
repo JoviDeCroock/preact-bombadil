@@ -25,7 +25,10 @@ function scenarioModule(file: string) {
 // Keep normal steps readable and preserve own "__proto__" keys in object literals.
 function literal(step: Step) {
   const text = JSON.stringify(step);
-  return text.includes('"__proto__":') ? `JSON.parse(${JSON.stringify(text)})` : text;
+  if (text.includes('"__proto__":')) return `JSON.parse(${JSON.stringify(text)})`;
+  return typeof step === 'string'
+    ? text
+    : `[${JSON.stringify(step[0])}, ${JSON.stringify(step[1])}]`;
 }
 
 function describeStep(step: Step) {
@@ -59,7 +62,7 @@ export function regressionSource(
   title?: string
 ) {
   return `// @vitest-environment ${environment}
-import { test } from 'vitest';
+import { test } from "vitest";
 import scenario from ${specifier(test, scenarioModule(file))};
 
 ${regressionCase(file, failure, title)}`;
