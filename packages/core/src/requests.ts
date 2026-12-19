@@ -13,9 +13,20 @@ export function trackRequests<T>(queues: Set<Pending>, run: () => T): T {
 }
 
 const queue = Symbol.for('preact-bombadil.requests');
-export function pendingRequests(value: object) {
-  if (Object.hasOwn(value, queue))
-    return (value as { pending: readonly unknown[] }).pending;
+export function pendingRequests(value: object): readonly unknown[] | undefined {
+  if (!Object.hasOwn(value, queue)) return;
+  const project = Reflect.get(value, queue);
+  return typeof project === 'function'
+    ? project()
+    : (value as { pending: readonly unknown[] }).pending;
+}
+
+// A fetch queue projects stable identities without serializing headers or bodies.
+export function describeQueue<T extends object>(
+  api: T,
+  project: () => readonly unknown[]
+): T {
+  return Object.defineProperty(api, queue, { value: project });
 }
 
 /** Replace an async dependency with requests the scenario can finish in any order. */
@@ -65,6 +76,11 @@ export function requests<Input, Output>(
     },
     get lanes() {
       return Array.from(new Set(Array.from(waiting.values(), item => item.lane)));
+    },
+    pendingIn(lane: string) {
+      let count = 0;
+      for (const entry of waiting.values()) if (entry.lane === lane) count++;
+      return count;
     },
     oldest(lane: string) {
       for (const [id, entry] of waiting)

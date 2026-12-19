@@ -28,3 +28,9 @@ export * from './catalog.js';
 export { requests, pendingRequests } from './requests.js';
 export { clock } from './clock.js';
 export { afterMicrotasks } from './settle.js';
+export {
+  fakeFetch,
+  type FetchCall,
+  type FetchOptions,
+  type FetchRequest
+} from './fetch.js';
