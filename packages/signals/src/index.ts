@@ -33,6 +33,7 @@ export {
   type FetchOptions,
   type FetchRequest,
   clock,
+  type ClockOptions,
   Violation,
   ScenarioError,
   InvalidStep,

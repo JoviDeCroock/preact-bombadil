@@ -21,6 +21,8 @@ export async function install(
   plan?: readonly Step[],
   skipUnavailable = false
 ) {
+  // Driver work must keep using host time when the app installs a fixture clock.
+  const schedule = window.setTimeout.bind(window);
   // A saved fixture opened again after the original run has no active deadline.
   const deadline =
     Number(document.currentScript?.getAttribute('data-deadline')) -
@@ -132,7 +134,7 @@ export async function install(
         // Start the step in capture so the framework batches the real handler.
         // Verification must wait until the event has finished propagating.
         const complete = new Promise<void>(resolve => {
-          const finish = () => setTimeout(resolve, 0);
+          const finish = () => schedule(resolve, 0);
           if (typeof target === 'number')
             window.addEventListener('keyup', finish, { once: true, capture: true });
           else finish();
@@ -165,12 +167,12 @@ export async function install(
   window.addEventListener('error', event => {
     // Let the component adapter attach the exception to the in-flight action.
     // Window error listeners can run in registration order in Chrome.
-    setTimeout(() => {
+    schedule(() => {
       if (!event.defaultPrevented) fail(event.error ?? event.message);
     }, 0);
   });
   window.addEventListener('unhandledrejection', event => {
-    setTimeout(() => {
+    schedule(() => {
       if (!event.defaultPrevented) fail(event.reason);
     }, 0);
   });

@@ -386,3 +386,26 @@ test('tracks a conditional property across native clicks and controlled fetch re
   });
   assert.match(log, /Properties: done=\d+ checked, \d+ skipped/);
 });
+
+test('native clicks and an installed clock reproduce a timeout failure in Chrome and jsdom', t => {
+  const { scenario, explore } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {clock,defineComponent} from 'preact-bombadil';
+    export default defineComponent({
+      props:scope=>({time:clock(scope,{install:true}), state:{expired:false}}),
+      render:({state})=><button onClick={()=>{
+        setTimeout(()=>{state.expired = Date.now() === 4000},4000);
+      }}>Notify</button>,
+      actions:({root,props,click})=>props.time.pending?
+        {expire:()=>props.time.advance(4000)}:{show:click(root.firstChild)},
+      properties:{stillVisible:({props})=>!props.state.expired}
+    });
+  `
+  );
+  const { read } = explore();
+  assert.equal(read('report.json').clicks, 1);
+  assert.deepEqual(read('replay/report.json').failure.steps, ['show', 'expire']);
+  assert.equal(read('confirmation/verification.json').failure.property, 'stillVisible');
+});

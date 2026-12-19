@@ -5,6 +5,7 @@ import { within } from '@testing-library/dom';
 import { userEvent, type UserEvent } from '@testing-library/user-event';
 import {
   defineScenario,
+  hasInstalledClock,
   type Awaitable,
   type Variant,
   type ActionMap,
@@ -36,6 +37,7 @@ export {
   type FetchOptions,
   type FetchRequest,
   clock,
+  type ClockOptions,
   Violation,
   ScenarioError,
   InvalidStep,
@@ -114,7 +116,12 @@ export function defineComponent<P extends object = {}, A extends ActionMap = Act
       const root = document.createElement('div');
       document.body.appendChild(root);
       scope.onCleanup(() => root.remove());
-      const user = userEvent.setup({ document });
+      // user-event waits on setTimeout(0) by default. Its own input delays
+      // must not require a separate advance action or fire application timers.
+      const user = userEvent.setup({
+        document,
+        ...(hasInstalledClock() && { delay: null })
+      });
       const screen = within(document.body);
       let mounted = false;
       function mount() {
