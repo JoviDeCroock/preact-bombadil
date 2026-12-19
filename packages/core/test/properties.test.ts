@@ -5,7 +5,8 @@ import {
   defineScenario,
   when,
   whenSettled,
-  requests
+  requests,
+  fakeFetch
 } from '@preact-bombadil/core';
 
 function machine() {
@@ -141,4 +142,62 @@ it('counts exceptions as evaluations but treats broken conditions as fixture err
     name: 'ScenarioError',
     phase: 'Condition for "fails"'
   });
+});
+
+it('reports pending lanes and IDs for follow-up requests without exposing inputs', async () => {
+  const scenario = defineScenario({
+    async setup(scope) {
+      await Promise.resolve();
+      const net = fakeFetch(scope, { install: false });
+      const jobs = requests<string, void>({ lane: () => 'background' });
+      void jobs.send('private payload');
+      void net.fetch('/list').then(() => net.fetch('/probe?secret=hidden'));
+      return { net, jobs };
+    },
+    actions: m => ({ reply: m.net.respond(() => Response.json([])) }),
+    properties: {
+      loaded: whenSettled(
+        m => m.net,
+        () => true
+      ),
+      idle: whenSettled(
+        m => m.jobs,
+        () => true
+      )
+    }
+  });
+  const result = scenario.replay([['reply', 'GET /list']], { property: 'loaded' });
+  await expect(result).rejects.toMatchObject({
+    phase: 'Regression',
+    message: expect.stringContaining(
+      'Pending requests: #2 ("GET /probe"), #1 ("background").'
+    )
+  });
+  await expect(result).rejects.not.toThrow(/secret|hidden|private|GET \/list"\)/);
+});
+
+it('reports pending lanes on a skipped ordinary guard without mixing sessions', async () => {
+  const scenario = defineScenario({
+    setup() {
+      const api = requests<string, void>({ lane: () => 'results' });
+      return { api };
+    },
+    actions: m => ({
+      load: () => {
+        void m.api.send('data');
+      }
+    }),
+    properties: {
+      show: when(
+        () => false,
+        () => true
+      )
+    }
+  });
+  await expect(scenario.replay(['load'], { property: 'show' })).rejects.toThrow(
+    'Pending requests: #1 ("results")'
+  );
+  await expect(scenario.replay([], { property: 'show' })).rejects.not.toThrow(
+    'Pending requests'
+  );
 });

@@ -1,6 +1,14 @@
 // Capture queues created during setup or used by an action. Never keep global
 // context across an await (independent model checks can run concurrently).
-type Pending = () => number[];
+export type Pending = () => { id: number; lane: string }[];
+
+export function pendingHint(queues: Set<Pending>) {
+  const entries = Array.from(queues).flatMap(get =>
+    get().map(({ id, lane }) => '#' + id + ' (' + JSON.stringify(lane) + ')')
+  );
+  return entries.length ? ' Pending requests: ' + entries.join(', ') + '.' : '';
+}
+
 let current: Set<Pending> | undefined;
 export function trackRequests<T>(queues: Set<Pending>, run: () => T): T {
   const previous = current;
@@ -47,8 +55,8 @@ export function requests<Input, Output>(
       reject: (reason: unknown) => void;
     }
   >();
-  const ids = () => Array.from(waiting.keys());
-  current?.add(ids);
+  const describe = () => Array.from(waiting, ([id, { lane }]) => ({ id, lane }));
+  current?.add(describe);
   let nextId = 1;
   function take(id: number) {
     const entry = waiting.get(id);
@@ -58,7 +66,7 @@ export function requests<Input, Output>(
   }
   const api = {
     send(input: Input): Promise<Output> {
-      current?.add(ids);
+      current?.add(describe);
       return new Promise((resolve, reject) => {
         const id = nextId++;
         const lane = options.lane?.(input) ?? 'default';
@@ -72,6 +80,8 @@ export function requests<Input, Output>(
       });
     },
     get pending() {
+      // A whenSettled guard may be the first synchronous access after async setup.
+      current?.add(describe);
       return Array.from(waiting, ([id, { input }]) => ({ id, input }));
     },
     get lanes() {
