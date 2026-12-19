@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import { useState, useEffect } from 'preact/hooks';
-import { defineComponent, requests } from 'preact-bombadil';
+import { defineComponent, fakeFetch, requests, whenSettled } from 'preact-bombadil';
 
 async function chain() {
   for (let i = 0; i < 30; i++) await Promise.resolve();
@@ -118,4 +118,38 @@ it('keeps unrelated type errors and errors in installed polyfills as action fail
       Object.defineProperty(HTMLDialogElement.prototype, 'showModal', descriptor);
     else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
   }
+});
+it('settles a fetch started on mount and aborts outstanding work on unmount', async () => {
+  const original = globalThis.fetch;
+  const aborted: unknown[] = [];
+  function Panel() {
+    const [label, setLabel] = useState('loading');
+    useEffect(() => {
+      const controller = new AbortController();
+      void fetch('/label', { signal: controller.signal })
+        .then(response => response.text())
+        .then(setLabel, error => aborted.push(error.name));
+      return () => controller.abort();
+    }, []);
+    return <output>{label}</output>;
+  }
+
+  const scenario = defineComponent({
+    props: scope => ({ net: fakeFetch(scope) }),
+    render: () => <Panel />,
+    actions: ({ props }) => ({
+      respond: props.net.respond(() => new Response('ready'))
+    }),
+    properties: {
+      loaded: whenSettled(
+        ctx => ctx.props.net,
+        ctx => ctx.root.textContent === 'ready'
+      )
+    }
+  });
+  await scenario.replay([['respond', 'GET /label']], { property: 'loaded' });
+  expect(aborted).toEqual([]);
+  await scenario.replay([]);
+  expect(aborted).toEqual(['AbortError']);
+  expect(globalThis.fetch).toBe(original);
 });
