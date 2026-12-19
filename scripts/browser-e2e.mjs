@@ -317,3 +317,42 @@ test('press Escape uses native dialog dismissal in Chrome', t => {
   assert.equal(read('report.json').presses, 1);
   assert.deepEqual(read('replay/report.json').failure.steps, ['open', 'dismiss']);
 });
+
+test('checks a direct Signals binding and a frame-deferred popover together', t => {
+  const { scenario, explore } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    import {useSignal,useSignalEffect} from '@preact/signals';
+    import {useLayoutEffect,useRef,useState} from 'preact/hooks';
+    function Panel() {
+      const open=useSignal(false);
+      const panel=useRef(null);
+      const [pressed,setPressed]=useState(false);
+      // The write lands after act has restored the browser scheduler.
+      useLayoutEffect(()=>{queueMicrotask(()=>{open.value=pressed})},[pressed]);
+      useSignalEffect(()=>{
+        if(open.value) panel.current.showPopover();
+        else panel.current.hidePopover();
+      });
+      return <>
+        <button aria-expanded={open} onClick={()=>setPressed(!pressed)}>Toggle</button>
+        <div ref={panel} popover="manual">Details</div>
+      </>;
+    }
+    export default defineComponent({
+      render:()=> <Panel/>,
+      actions:({root,click})=>({toggle:click(root.querySelector('button'))}),
+      properties:{
+        expandedMatchesPanel:({root})=>
+          (root.querySelector('button').getAttribute('aria-expanded')==='true')===
+          root.querySelector('[popover]').matches(':popover-open')
+      }
+    });
+  `
+  );
+  const { read } = explore(0, '10s');
+  const report = read('report.json');
+  assert.ok(report.hits.toggle > 2, JSON.stringify(report));
+});

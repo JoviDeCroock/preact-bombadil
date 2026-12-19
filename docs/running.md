@@ -24,6 +24,8 @@ For a dialog, offer `dismiss: dialog.open && press('Escape')` using the fixture'
 
 Some jsdom versions lack dialog and popover methods. A recognized missing API in `check --dom` exits 1 with a polyfill hint. When this blocks confirmation of a Chrome finding, the CLI reduces and replays the trace in Chrome and keeps the browser evidence without emitting a Vitest test. Each candidate starts a new browser session. Limit attempts with `--max-shrinks` or use zero to replay the original only.
 
+Chrome checks components after the [next animation frame](automatic.md#keep-the-live-tree-mounted). Timed exploration stops offering new actions during the last 250 ms to let the final action settle and the driver capture the result. A run that still ends mid-action exits 1.
+
 `catalog` explores a [bounded state graph](controls.md) in Node or jsdom and saves observations, enabled steps and transitions in `verification.json`. Partial graphs exit 1 and name the limit reached.
 
 All three runners accept repeated `--require-action` flags. A campaign that misses one of these actions exits 1, even if all the properties it checked passed. Set `--max-shrinks 0` to replay the original steps without trying shorter candidates. Fresh-process confirmation still runs.

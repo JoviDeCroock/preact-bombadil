@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { readReport } from '../src/explore.js';
+import { durationMs, readReport } from '../src/explore.js';
+it('converts browser time limits for the final frame without overriding unknown syntax', () => {
+  expect(['10s', '1.5m', '2h', '1d', 'bad'].map(durationMs)).toEqual([
+    10000, 90000, 7200000, 86400000, 0
+  ]);
+});
 it('reads the versioned report from a Bombadil trace snapshot', () => {
   const report = {
     protocol: 'preact-bombadil/1',

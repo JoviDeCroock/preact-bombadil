@@ -191,3 +191,58 @@ it('flags ambiguous inputs instead of silently replaying the first variant', asy
   });
   await expect(scenario.replay([['x', 1]])).rejects.toThrow('Duplicate input');
 });
+
+it('waits for the driver after settle on mount and each step, only in that session', async () => {
+  const calls: string[] = [];
+  const scenario = defineScenario({
+    setup: () => ({}),
+    actions: () => ({ go: () => calls.push('go') }),
+    settle: () => calls.push('settle'),
+    properties: {
+      ok: () => {
+        calls.push('check');
+        return true;
+      }
+    }
+  });
+  const session = await scenario.open({
+    beforeCheck: async () => {
+      calls.push('frame');
+    }
+  });
+  try {
+    await session.step('go');
+  } finally {
+    await session.dispose();
+  }
+  await scenario.replay([]);
+  expect(calls).toEqual([
+    'settle',
+    'frame',
+    'check',
+    'go',
+    'settle',
+    'frame',
+    'check',
+    'settle',
+    'check'
+  ]);
+});
+
+it('reports a stalled driver as a timeout and disposes the fixture', async () => {
+  const dispose = vi.fn();
+  const scenario = defineScenario({
+    actionTimeoutMs: 25,
+    setup: ({ onCleanup }) => onCleanup(dispose),
+    actions: () => ({}),
+    properties: { ok: () => true }
+  });
+  await expect(
+    scenario.open({ beforeCheck: () => new Promise(() => {}) })
+  ).rejects.toMatchObject({
+    name: 'ScenarioError',
+    steps: [],
+    message: expect.stringMatching(/Before checking properties.*Timed out/)
+  });
+  expect(dispose).toHaveBeenCalledOnce();
+});

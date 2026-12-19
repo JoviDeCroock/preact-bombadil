@@ -61,7 +61,8 @@ export interface Scenario<S extends Step = Step> {
   readonly environment: 'node' | 'jsdom';
   readonly weights?: Readonly<Record<string, number>>;
   readonly properties: readonly string[];
-  open(): Promise<Session>;
+  /** Drivers may wait for host work after the fixture settles, before each property pass. */
+  open(options?: { beforeCheck?: () => Promise<void> }): Promise<Session>;
   replay(steps: readonly S[], options?: { property?: string }): Promise<void>;
 }
 
@@ -98,7 +99,9 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
     throw new Error('The property "noActionErrors" is provided automatically');
   properties.push(noActionErrors);
 
-  async function open(): Promise<Session> {
+  async function open({
+    beforeCheck
+  }: { beforeCheck?: () => Promise<void> } = {}): Promise<Session> {
     const cleanup: Array<() => Awaitable<unknown>> = [];
     let closed = false;
     let busy = false;
@@ -173,6 +176,10 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
                 settle(context, steps.length ? copyStep(steps.at(-1)!) : undefined)
               )
             );
+          // A render flushed at the end of settle can itself schedule host work.
+          // Keep the driver's wait inside the adapter's error and timeout guards.
+          if (beforeCheck)
+            await perform(() => bounded('Before checking properties', beforeCheck));
         } catch (error) {
           if (error instanceof ScenarioError) throw error;
           throw new ScenarioError('Settle', steps.slice(), error);

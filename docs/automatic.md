@@ -40,6 +40,10 @@ pnpm bombadil check examples/models/auto-cart.bombadil.ts --seed 12 --require-ac
 
 ## Keep the live tree mounted
 
+In Chrome, a signal can update a DOM attribute in a microtask while `useSignalEffect` waits for the next animation frame. A button can briefly have `aria-expanded="true"` before its effect calls `showPopover()`. Component exploration and Chrome replay wait one frame after `settle` on mount and after every action before checking properties. You can compare the attribute with `:popover-open` without adding a frame wait to the scenario.
+
+The runner waits one frame. If your application deliberately chains frames or transitions, use a [settle hook](scenarios.md#drive-a-component) that waits for the specific completion signal. Node model checks and jsdom replay keep their existing scheduling.
+
 Pass any `autoModel` or `defineModel` scenario to `defineModelView`. With no `actions` override, the model commands remain available. Model properties still run. The adapter compares the mounted DOM with a fresh render on **the same model** at setup and after each action. If an update missed a subscription, only the fresh render sees the new value.
 
 ```tsx

@@ -23,9 +23,19 @@ function bombadil() {
   return bin;
 }
 
+// Keep Bombadil in charge of parsing and enforcing the time limit. For its
+// documented duration forms, also give the page a deadline for new input.
+export function durationMs(limit: string) {
+  const match = /^(\d+(?:\.\d+)?)([smhd])$/.exec(limit);
+  if (!match) return 0;
+  const unit = { s: 1000, m: 60000, h: 3600000, d: 86400000 };
+  return Number(match[1]) * unit[match[2] as keyof typeof unit];
+}
+
 async function fixture(
   file: string,
   dir: string,
+  timeLimit: string,
   plan?: readonly Step[],
   skipUnavailable = false
 ) {
@@ -69,9 +79,11 @@ async function fixture(
   const html = join(dir, 'index.html');
   const js = result.outputFiles.find(output => output.path.endsWith('.js'))!.text;
   const css = result.outputFiles.find(output => output.path.endsWith('.css'))?.text ?? '';
+  const budget = plan ? 0 : durationMs(timeLimit);
+  const deadline = budget ? Date.now() + budget : 0;
   await writeFile(
     html,
-    `<!doctype html><meta charset="utf-8"><title>Preact Bombadil</title><style>${css}</style><body><script>${js}</script></body>`
+    `<!doctype html><meta charset="utf-8"><title>Preact Bombadil</title><style>${css}</style><body><script data-deadline="${deadline}">${js}</script></body>`
   );
   const spec = join(dir, 'spec.js');
   await copyFile(new URL('./spec.js', import.meta.url), spec);
@@ -121,7 +133,13 @@ export async function explore(
   }
 ) {
   const trace = join(dir, 'trace.bin');
-  const fixtureArgs = await fixture(file, dir, options.plan, options.skipUnavailable);
+  const fixtureArgs = await fixture(
+    file,
+    dir,
+    options.timeLimit,
+    options.plan,
+    options.skipUnavailable
+  );
   const args = [
     'browser',
     'test',

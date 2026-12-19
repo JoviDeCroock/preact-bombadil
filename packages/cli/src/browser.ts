@@ -15,6 +15,10 @@ export async function install(
   plan?: readonly Step[],
   skipUnavailable = false
 ) {
+  // A saved fixture opened again after the original run has no active deadline.
+  const deadline =
+    Number(document.currentScript?.getAttribute('data-deadline')) -
+    performance.timeOrigin;
   const report: Report = {
     protocol: 'preact-bombadil/1',
     environment: 'chrome',
@@ -72,7 +76,11 @@ export async function install(
     targets.clear();
     keys.clear();
     driver.commands = [];
-    const offers = session.offers();
+    // Native input is dispatched separately from its asynchronous verification.
+    // Leave room for the last frame and capture. Never pass an unfinished step.
+    const finishing =
+      !plan && report.actions > 0 && deadline > 0 && performance.now() >= deadline - 250;
+    const offers = finishing ? [] : session.offers();
     if (plan && skipUnavailable) {
       const enabled = new Set(offers.map(o => JSON.stringify(o.step)));
       while (cursor < plan.length && !enabled.has(JSON.stringify(plan[cursor]))) cursor++;
@@ -218,7 +226,14 @@ export async function install(
       throw new Error('Expected the scenario module to default-export a scenario');
     report.replayEnvironment = scenario.environment;
     driver.weights = scenario.weights ?? {};
-    session = await scenario.open();
+    // Signals can update a DOM binding in microtasks but defer useSignalEffect
+    // to the next frame when a write lands outside act's scheduler.
+    session = await scenario.open({
+      beforeCheck:
+        scenario.environment === 'jsdom'
+          ? () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+          : undefined
+    });
     ready();
   } catch (error) {
     fail(error);
