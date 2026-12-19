@@ -352,3 +352,47 @@ test('names an autoModel action blocked on a pending response and exits without 
   assert.match(log, /Pending requests: #1/);
   assert.ok(!existsSync(regression));
 });
+
+test('accepts native selects when Workers declarations change Element.remove()', t => {
+  // Compile separately so this ambient declaration cannot change the other tests.
+  const { scenario } = workspace(t, 'ts');
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent} from 'preact-bombadil';
+    declare global {interface Element {remove(): this}}
+    export default defineComponent({
+      render:()=>null,
+      actions:({user,root,click})=>{
+        const el=root.querySelector('select')!;
+        // @ts-expect-error user-event does not accept numeric option values
+        void user.selectOptions(el, 42);
+        return {
+          pick:()=>user.selectOptions(el, 'red'),
+          remove:()=>user.deselectOptions(el, 'red'),
+          focus:click(el),
+          clear:()=>user.clear(root.querySelector('input')!)
+        };
+      },
+      properties:{ok:()=>true}
+    });
+  `
+  );
+  run(
+    0,
+    'node_modules/typescript/bin/tsc',
+    '--ignoreConfig',
+    '--strict',
+    '--skipLibCheck',
+    '--noEmit',
+    '--module',
+    'ESNext',
+    '--moduleResolution',
+    'Bundler',
+    '--target',
+    'ES2022',
+    '--lib',
+    'ES2022,DOM,DOM.Iterable,WebWorker',
+    scenario
+  );
+});

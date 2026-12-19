@@ -49,20 +49,33 @@ const keys = {
   End: 35
 } as const;
 
+// Workers' HTMLRewriter can change Element.remove() to return this, while
+// HTMLSelectElement.remove(index?) still returns void. Restore that one target.
+type FixtureUser = HTMLSelectElement extends Element
+  ? UserEvent
+  : UserEvent & {
+      readonly [K in keyof UserEvent]: Parameters<UserEvent[K]> extends [
+        Element,
+        ...infer Rest
+      ]
+        ? (element: HTMLSelectElement, ...args: Rest) => ReturnType<UserEvent[K]>
+        : UserEvent[K];
+    };
+
 export interface Fixture<P extends object> {
   readonly root: HTMLDivElement;
   readonly screen: ReturnType<typeof within>;
   readonly props: Readonly<P>;
-  readonly user: UserEvent;
+  readonly user: FixtureUser;
   readonly mounted: boolean;
   setProps(patch: Partial<P>): void;
   unmount(): void;
   remount(): void;
   press(key: keyof typeof keys): Interaction;
-  click(target: Element | null): Interaction | false;
+  click(target: Element | HTMLSelectElement | null): Interaction | false;
   clickEach<const V extends Json>(
     ids: readonly V[],
-    find: (id: V) => Element | null
+    find: (id: V) => Element | HTMLSelectElement | null
   ): readonly Variant<V>[];
 }
 
