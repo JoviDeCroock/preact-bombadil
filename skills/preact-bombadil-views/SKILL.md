@@ -1,6 +1,6 @@
 ---
 name: preact-bombadil-views
-description: Use when testing Preact components with preact-bombadil, especially stale Signals UI, missing subscriptions, model-view consistency, disconnected handlers, paired controls, or interactions that leave the DOM out of sync.
+description: Use when testing Preact components with preact-bombadil, especially stale Signals UI, missing subscriptions, model-view consistency, disconnected handlers, paired controls, timers, or interactions that leave the DOM out of sync.
 ---
 
 # Catch stale Preact output
@@ -64,6 +64,7 @@ Without the CLI, run `await scenario.replay(['press'])` in a jsdom Vitest test. 
 - In a `defineComponent` fixture, install `fakeFetch(scope)` in `props` before mounting. Expose `respond: props.net.respond(() => Response.json(data))` and a failing response as separate actions. Start a request without waiting for the future response action. Keep the model and fake independent per attempt.
 - Use `whenSettled(ctx => ctx.props.net, check)` for assertions that require an empty queue. Keep assertions about loading or hidden data unconditional. Inspect property coverage, including `afterAction`. A property checked only at setup can miss the whole interaction.
 - In Chrome, `defineComponent` exposes `press('Escape')` for native dialog dismissal. Scripted `user.keyboard` may skip default browser behavior. Chrome checks wait one frame after settling for deferred Signals effects. For a longer animation wait for an explicit completion signal in `settle`.
+- For a toast that uses global timers, import `clock` from `preact-bombadil` and use `props: scope => ({ time: clock(scope, { install: true }) })`. Offer `expire: props.time.pending > 0 && (() => props.time.advance(4000))` as a separate action. Verify the toast is visible before expiry and gone afterwards. Keep animation frames on host time. Avoid mixing this with Vitest fake timers or parallel fixtures.
 - If jsdom lacks dialog or popover APIs, use `explore` or a project-approved test polyfill. A finding confirmed only in Chrome can have a reduced `replay/report.json` and no Vitest test. Preserve that evidence and identify the missing host API.
 
 ## Check that the button does something

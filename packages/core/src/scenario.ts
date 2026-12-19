@@ -4,7 +4,7 @@ import {
   type Property,
   type PropertyObserver
 } from './properties.js';
-import { trackRequests } from './requests.js';
+import { trackRequests, pendingHint, type Pending } from './requests.js';
 import {
   Violation,
   ScenarioError,
@@ -108,15 +108,14 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
     throw new Error('The property "noActionErrors" is provided automatically');
   properties.push(noActionErrors);
 
-  async function open({
-    beforeCheck,
-    onProperty
-  }: SessionOptions = {}): Promise<Session> {
+  async function open(
+    { beforeCheck, onProperty }: SessionOptions = {},
+    queues = new Set<Pending>()
+  ): Promise<Session> {
     const cleanup: Array<() => Awaitable<unknown>> = [];
     let closed = false;
     let busy = false;
     const steps: Step[] = [];
-    const queues = new Set<() => number[]>();
     async function bounded(phase: string, run: () => Awaitable<unknown>) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -127,8 +126,6 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
           result,
           new Promise<never>((_, reject) => {
             timer = schedule(() => {
-              const ids = Array.from(queues).flatMap(get => get().map(id => '#' + id));
-              const hint = ids.length ? ' Pending requests: ' + ids.join(', ') + '.' : '';
               reject(
                 new ScenarioError(
                   phase,
@@ -137,7 +134,7 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
                     'Timed out after ' +
                       timeout +
                       'ms.' +
-                      hint +
+                      pendingHint(queues) +
                       ' If another action must respond, start the request without awaiting it or use autoModel background.'
                   )
                 )
@@ -197,7 +194,7 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
         for (const [name, check] of checks) {
           let result;
           try {
-            result = await check(context);
+            result = await trackRequests(queues, () => check(context));
           } catch (error) {
             if (error instanceof GuardError)
               throw new ScenarioError(
@@ -227,7 +224,7 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
         if (closed) throw new Error('Scenario already disposed');
         if (busy) throw new Error('Wait for the previous action to complete');
         try {
-          return available(actions(context));
+          return trackRequests(queues, () => available(actions(context)));
         } catch (error) {
           throw new ScenarioError('Enumerating actions', steps.slice(), error);
         }
@@ -310,22 +307,28 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
         throw new Error(`Missing regression property "${options.property}"`);
       }
       const target = options.property;
+      const queues = new Set<Pending>();
       await usingSession(
         () =>
-          open({
-            onProperty(name, checked, index) {
-              if (target === name && index === steps.length && !checked)
-                throw new ScenarioError(
-                  'Regression',
-                  steps,
-                  new Error(
-                    'Property ' +
-                      JSON.stringify(name) +
-                      ' was skipped at the final step. Check its condition and the recorded steps.'
-                  )
-                );
-            }
-          }),
+          open(
+            {
+              onProperty(name, checked, index) {
+                if (target === name && index === steps.length && !checked)
+                  throw new ScenarioError(
+                    'Regression',
+                    steps,
+                    new Error(
+                      'Property ' +
+                        JSON.stringify(name) +
+                        ' was skipped at the final step.' +
+                        pendingHint(queues) +
+                        ' Check its condition and the recorded steps.'
+                    )
+                  );
+              }
+            },
+            queues
+          ),
         async session => {
           for (const step of steps) await session.step(step);
         }

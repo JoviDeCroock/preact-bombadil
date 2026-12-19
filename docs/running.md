@@ -64,6 +64,8 @@ pnpm exec vitest run examples/models/cart-bug.test.ts
 3. The CLI repeats the candidate in a fresh Vitest process. For a browser finding, it also drives those steps again in a fresh Chrome session. If the shorter trace diverges, it tries the original steps from the seeded run or browser.
 4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. The named property must exist and run at the final step. Renaming, removing or skipping it makes the test fail explicitly. If a fix disables or removes a control, the recorded interaction can become impossible. Replay raises `InvalidStep` in that case. Replace the impossible step with a check that the control is disabled or absent.
 
+If a final check skips, the message includes tracked pending requests, for example `Pending requests: #2 ("GET /probe").` An empty page may have started a follow-up read. Check the guard's queue before adding a response step. IDs are local to each queue, and unrelated work can appear in the hint. Timeouts use the same format. The hint contains IDs and lane names only, so choose lanes without sensitive data.
+
 By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. The CLI uses a locally installed oxfmt or Prettier. It leaves occupied paths untouched and writes a preview instead. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
 
 ## Keep several cases for one scenario

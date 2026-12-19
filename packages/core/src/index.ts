@@ -34,7 +34,7 @@ export {
 export * from './check.js';
 export * from './catalog.js';
 export { requests, pendingRequests } from './requests.js';
-export { clock } from './clock.js';
+export { clock, hasInstalledClock, type ClockOptions } from './clock.js';
 export { afterMicrotasks } from './settle.js';
 export {
   fakeFetch,

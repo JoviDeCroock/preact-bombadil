@@ -82,6 +82,14 @@ If the run finds the bug, the CLI checks the shorter trace in a fresh Vitest pro
 
 Run the new test with `pnpm exec vitest run examples/components/quantity-bug.test.ts`. It should fail. Switch `quantityScenario(false)` to `quantityScenario(true)` in [the broken fixture](examples/components/quantity-bug.bombadil.tsx) to try the fix and rerun. The [checked-in regression](examples/components/quantity.regression.test.ts) already exercises the fixed component.
 
+## Exercise timers
+
+The [toast example](examples/components/toast.bombadil.tsx) advances a four-second timeout in a single action. Use [a scoped clock](docs/scenarios.md#control-a-timer) to run the same scenario in Vitest and Chrome, even when application code calls global timers.
+
+```sh
+pnpm bombadil check examples/components/toast.bombadil.tsx --dom --seed 12 --runs 3 --steps 10
+```
+
 ## Write a scenario
 
 Default-export a scenario from a module such as `quantity.bombadil.tsx`. Create fresh props on every attempt. Actions are evaluated against the current UI and each property runs on mount and after every action.

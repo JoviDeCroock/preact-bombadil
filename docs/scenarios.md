@@ -61,7 +61,18 @@ Use `callback<[number]>()` as a prop to record calls for a property. A handler s
 
 ## Control a timer
 
-Create a fresh `clock()` in the fixture and pass its `setTimeout` and `clearTimeout` to the application as dependencies. Offer an action like `expire: time.pending > 0 && (() => time.advance(4000))` to dismiss a four-second toast immediately. The clock starts at `time.now === 0` and drains promise work between callbacks. It works in Vitest and Chrome. Global timers, animation frames and `Date.now()` keep using host time.
+When the app accepts injected timers, pass a fresh `clock()` as a dependency. This leaves host time alone and allows a separate clock for each model.
+
+For existing code that calls global timers, use `clock(scope, { install: true })` inside `props` or `create` before constructing the app. Import `clock` from `preact-bombadil` or `@preact-bombadil/signals`. The [toast scenario](../examples/components/toast.bombadil.tsx) replaces a message just before the old timer expires. The replacement should get a full four seconds.
+
+```ts
+await toast.replay([['advance', 3999], 'replace', ['advance', 1], ['advance', 3999]]);
+```
+
+- Offer time as an action, such as `advance: choose([1, 3999, 4000], ms => props.time.advance(ms))`. The clock runs callbacks in deadline order and drains promise work between them. A poll that starts a request needs a separate response action. An action waiting on a future timer prevents the runner from reaching the advance step.
+- The installed clock controls `setTimeout`, `setInterval`, their clear functions, `Date.now()`, `Date()` and `new Date()` in the fixture's global environment. The initial time defaults to zero. Set `now` in milliseconds to start at a fixed date. Use `time.now` and `time.pending` to inspect it. Add them to a custom `observe` if they affect the states you want to distinguish in a catalog.
+- Timer handles are numbers. Use function callbacks and avoid Node-specific handle methods. Code that captured a timer before setup, animation frames, `performance.now()` and the runner's timeouts still use host time.
+- The fixture clears pending timers and restores globals on cleanup, including failed attempts. Use one installation at a time. Avoid combining it with Vitest fake timers, concurrent scenarios or paired models. For paired models inject one clock per store.
 
 ## Control fetch
 
