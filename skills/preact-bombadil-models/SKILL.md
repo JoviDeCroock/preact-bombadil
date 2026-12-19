@@ -1,13 +1,13 @@
 ---
 name: preact-bombadil-models
-description: Use when testing Preact Signals stores or createModel models with preact-bombadil in Node, including autoModel command discovery, input domains and computed value invariants.
+description: Use when testing Preact Signals stores or createModel models with preact-bombadil in Node, including autoModel command discovery, input domains, fake fetch responses, async races and conditional property coverage.
 ---
 
 # Exercise a Signals model
 
 Start with the user's real model factory and one invariant the user cares about. Read the model, existing tests, package scripts and installed types first. For stale rendered output use `preact-bombadil-views`. For a known failing trace use `preact-bombadil-regressions`.
 
-Work in the consuming package. Look for `@preact-bombadil/signals`, `@preact/signals-core`, Vitest and, for shell commands, `@preact-bombadil/cli`. Use the project's package manager. These packages may come from private workspace archives. If missing, follow the project's local installation instructions or identify the exact missing dependency. Don't guess a registry version.
+Work in the consuming package. Look for `@preact-bombadil/signals`, `@preact/signals-core`, Vitest and, for shell commands, `@preact-bombadil/cli`. Use the project's package manager. Check installed exports and CLI help before using newer helpers. If missing, follow project installation instructions or identify the exact missing dependency.
 
 ## Build a scenario
 
@@ -40,9 +40,74 @@ export default autoModel({
 });
 ```
 
-- Discovery offers own enumerable top-level methods. Zero-arity methods run without arguments by default. If a method's runtime `length` is positive, omitting inputs fails during enumeration. Supply a nonempty list of distinct JSON argument **tuples** for each parameterized method, e.g. `transfer: [['A', 1], ['B', 0]]`. Set `inputs: { reset: false }` to exclude a method. Type-check the scenario. `createModel` wrappers hide arity at runtime, so JavaScript and transpile-only tests can silently omit arguments.
-- Guard only genuinely unavailable transitions. Here `take` assumes a caller contract requiring stock. If empty takes must be safe, remove that guard and test them. Use `defineModel` with explicit `actions: m => ({ ... })`, `choose` and named properties for nested commands, dynamic domains or a strict allowlist.
+- Discovery offers own enumerable top-level methods. Zero-arity methods run without arguments by default. If a method's runtime `length` is positive, omitting inputs fails during enumeration. Supply a nonempty list of distinct JSON argument **tuples** for each parameterized method, e.g. `transfer: [['A', 1], ['B', 0]]`. Set `inputs: { reset: false }` to exclude a method. Type-check the scenario. `createModel` wrappers hide arity at runtime, so JavaScript and transpile-only tests can silently omit arguments. When supported, `explicitInputs: true` requires domains even for wrapped methods. Use `[[]]` for a no-argument method or `false` to exclude it.
+- Guard only genuinely unavailable transitions. Here `take` assumes a caller contract requiring stock. If empty takes must be safe, remove that guard and test them. Use `defineModel` with explicit `actions: m => ({ ... })`, `choose` and named properties for nested commands or a strict allowlist. For changing inputs, `autoModel` accepts providers such as `inputs: { remove: m => m.ids.peek().map(id => [id] as const) }`. Returning `[]` disables the command until IDs appear. A static empty list is invalid.
 - Only `autoModel` adds `signalsHealthy`. It reads signals and computeds via `peek()`, follows own enumerable data fields and rejects non-finite numbers inside signal values. Check getters, Map/Set entries and business rules explicitly. Expose at least one signal. Use `allowNonFinite: true` only for intentional sentinels. Both adapters provide `noActionErrors` for action exceptions. Properties return `true` on success, `false` or a diagnostic string on failure.
+
+## Explore a request race
+
+When the model awaits a request that another action must answer, returning that promise blocks the run. With `defineModel`, use `refresh: () => { void model.refresh() }` if the method handles its errors. With `autoModel`, list such methods in `background: ['refresh']`. Keep ordinary async commands awaited.
+
+For stores using global fetch, install `fakeFetch(scope, options)` from `@preact-bombadil/signals` inside `create(scope)` before constructing the model. Return the fake alongside the model. Scope cleanup restores fetch. For concurrent or paired fixtures use `install: false` and inject `net.fetch` into each instance. If the installed version only has `requests()`, inject its `send` as a dependency and resolve IDs explicitly.
+
+A wrapper hides nested methods from discovery. Use explicit actions and register nested disposable stores with `ownModel`. This `quote.bombadil.ts` starts two requests and checks which response wins.
+
+```ts
+import { createModel, signal } from '@preact/signals-core';
+import { defineModel, fakeFetch, ownModel, whenSettled } from '@preact-bombadil/signals';
+
+const Store = createModel(() => {
+  const shown = signal('');
+  let latest = 0;
+  async function load(currency: string) {
+    const id = ++latest;
+    const value = await (await fetch('/quote/' + currency)).text();
+    if (id === latest) shown.value = value;
+  }
+  return { shown, load };
+});
+
+export default defineModel({
+  create(scope) {
+    const net = fakeFetch(scope, { lane: call => call.path.slice(7) });
+    const model = ownModel(scope, new Store());
+    void model.load('EUR');
+    return { model, net, switched: false };
+  },
+  actions: m => ({
+    switchToUSD:
+      !m.switched &&
+      (() => {
+        m.switched = true;
+        void m.model.load('USD');
+      }),
+    respond: m.net.respond(call => new Response(call.lane))
+  }),
+  properties: {
+    latestWins: whenSettled(
+      m => m.net,
+      m => m.model.shown.peek() === (m.switched ? 'USD' : 'EUR')
+    )
+  }
+});
+```
+
+Prove the specific order in `quote.test.ts`. Aggregate hits can come from different attempts. Removing the generation check in a disposable copy should turn this test red.
+
+```ts
+import { test } from 'vitest';
+import scenario from './quote.bombadil.js';
+
+test('a late EUR response cannot replace USD', async () => {
+  await scenario.replay(['switchToUSD', ['respond', 'USD'], ['respond', 'EUR']], {
+    property: 'latestWins'
+  });
+});
+```
+
+- For stale reads, set `capture: call => server.read(call.path)` with synchronous cloneable data. Each request gets an independent snapshot at send time. For a read-only API offer `respond: net.respond(call => Response.json(call.snapshot))` and `fail: net.respond(() => new Response(null, { status: 503 }))`. Model transport failure separately with `choose(net.lanes, lane => net.reject(lane))`.
+- The default lane is method plus pathname, oldest first. Split it by account or query using `lane` when order matters. To reorder within a lane use explicit pending IDs. Avoid putting request bodies or sensitive headers in step inputs.
+- Keep safety properties active during loading. For a post-load assertion use `whenSettled(m => m.net, m => m.model.rows.peek().length <= 10)`, or `when(predicate, check)` for a different condition. A skip is visible in coverage. Returning true while busy hides whether the check ever ran.
 
 ## Verify the behavior
 
@@ -50,6 +115,6 @@ export default autoModel({
 pnpm exec preact-bombadil check stock.bombadil.ts --seed 12 --runs 5 --steps 10 --require-action add --require-action take
 ```
 
-Expect exit 0. Inspect `hits` in the printed run directory's `verification.json`. Without a CLI, import `check` from `@preact-bombadil/signals` and inspect the result of `await check(scenario, { seed: 12, runs: 5, steps: 10, requireActions: ['add', 'take'] })` inside a Vitest test. A missing required action is a coverage problem. Check the guard, domain and budget before drawing conclusions.
+Expect exit 0. Inspect `hits` in the printed run directory's `verification.json`. Without a CLI, import `check` from `@preact-bombadil/signals` and inspect the result of `await check(scenario, { seed: 12, runs: 5, steps: 10, requireActions: ['add', 'take'] })` inside a Vitest test. For conditional checks inspect `coverage[name]` in the same artifact. `--require-property name` requires at least one check, including setup. Confirm `afterAction > 0` for post-response checks and require the response action too. A missing required action is a coverage problem. Check the guard, domain and budget before drawing conclusions.
 
 For a sensitivity check, temporarily introduce an off-by-one in a disposable copy and verify the invariant fails. Never leave a deliberate bug in the app. Report commands, seed, exercised actions and limits. Exit 2 means a finding, possibly unconfirmed. Keep the original trace and verify it before saving a regression. Exit 1 means the run did not establish the property.

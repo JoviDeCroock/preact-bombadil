@@ -1,11 +1,11 @@
 ---
 name: preact-bombadil-views
-description: Use when testing Preact components with preact-bombadil, especially stale Signals UI, missing subscriptions, model-view consistency, or interactions that leave the DOM out of sync.
+description: Use when testing Preact components with preact-bombadil, especially stale Signals UI, missing subscriptions, model-view consistency, disconnected handlers, paired controls, or interactions that leave the DOM out of sync.
 ---
 
 # Catch stale Preact output
 
-Find the component, its actual store and the transition that should change the UI. Read nearby tests, scripts and installed types. Use the consumer's package manager and Preact JSX configuration. Check for `preact-bombadil`, Vitest, jsdom and the local `@preact-bombadil/cli` for shell runs. Model-backed tests also need `@preact-bombadil/signals` and the app's Signals integration. Follow project setup for missing private packages. Avoid fetching an unrelated binary.
+Find the component, its actual store and the transition that should change the UI. Read nearby tests, scripts and installed types. Use the consumer's package manager and Preact JSX configuration. Check for `preact-bombadil`, Vitest, jsdom and the local `@preact-bombadil/cli` for shell runs. Model-backed tests also need `@preact-bombadil/signals` and the app's Signals integration. Follow project setup for missing packages. Check local exports and CLI help before using newer helpers. Avoid fetching an unrelated binary.
 
 ## Choose the comparison
 
@@ -59,9 +59,18 @@ Expect exit 2 with `matchesFreshRender`, mounted “Off”, fresh “On” and `
 
 Without the CLI, run `await scenario.replay(['press'])` in a jsdom Vitest test. For trusted clicks use `pnpm exec preact-bombadil explore toggle.bombadil.tsx --time-limit 10s --require-action press` with Chrome. Use `click` or `clickEach` to supply native click targets. Untargeted commands run in page code.
 
+## Check asynchronous UI
+
+- In a `defineComponent` fixture, install `fakeFetch(scope)` in `props` before mounting. Expose `respond: props.net.respond(() => Response.json(data))` and a failing response as separate actions. Start a request without waiting for the future response action. Keep the model and fake independent per attempt.
+- Use `whenSettled(ctx => ctx.props.net, check)` for assertions that require an empty queue. Keep assertions about loading or hidden data unconditional. Inspect property coverage, including `afterAction`. A property checked only at setup can miss the whole interaction.
+- In Chrome, `defineComponent` exposes `press('Escape')` for native dialog dismissal. Scripted `user.keyboard` may skip default browser behavior. Chrome checks wait one frame after settling for deferred Signals effects. For a longer animation wait for an explicit completion signal in `settle`.
+- If jsdom lacks dialog or popover APIs, use `explore` or a project-approved test polyfill. A finding confirmed only in Chrome can have a reduced `replay/report.json` and no Vitest test. Preserve that evidence and identify the missing host API.
+
 ## Check that the button does something
 
-`--require-action` checks coverage on passing searches. A disconnected handler can still leave both renders showing “Off”. In a separate jsdom test with an isolated document, assert the result of the first press independently while the live tree is mounted.
+`--require-action` checks coverage on passing searches. A disconnected handler can still leave both renders showing “Off”. To test the handler against the intended command, replace `actions` with `controls: { toggle: 'Toggle' }`. Each click is compared with `toggle()` on a second independent model by `matchesModelCommand`. Create fresh models and inject separate fakes. Use `--require-action toggle` and replay `toggle` in this variant.
+
+For the original `press` example, in a separate jsdom test with an isolated document, assert the result of the first press independently while the live tree is mounted.
 
 ```ts
 // @vitest-environment jsdom

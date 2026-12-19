@@ -7,11 +7,11 @@ description: Use when reproducing or shrinking a preact-bombadil failure, saving
 
 Work in the consuming package. Inspect the default-exported scenario, existing tests, local scripts, CLI help and original run artifacts. Preserve the seed, budget, ordered JSON steps, property, failure kind, versions and original output. Keep traces local. They can contain app data. Verify actions use isolated fixtures before re-executing them.
 
-Use the project's package manager with its installed `@preact-bombadil/cli` and Vitest. If either is missing, follow the project's setup instructions for Vitest and the private CLI. In the preact-bombadil source workspace run `pnpm build` and substitute `pnpm bombadil` for `pnpm exec preact-bombadil`.
+Use the project's package manager with its installed `@preact-bombadil/cli` and Vitest. If either is missing, follow the project's setup instructions for Vitest and the CLI. In the preact-bombadil source workspace run `pnpm build` and substitute `pnpm bombadil` for `pnpm exec preact-bombadil`.
 
 ## Reproduce first
 
-If a saved test exists, run that exact test first. Otherwise, repeat the original command and budget. Use `check` without `--dom` for pure models, `check --dom` for components with jsdom, or `explore` for Chrome. The latter runs a **new search**. A seed applies only to `check`. Preserve already verified steps when another search might lose a rare interaction.
+If a saved test exists, run that exact test first. If a confirmed run has `finding.json` and CLI help supports `save`, use the recorded steps below when asked to keep it. Otherwise repeat the original command and budget. Use `check` without `--dom` for pure models, `check --dom` for components with jsdom, or `explore` for Chrome. `explore` runs a **new search**. For a finite state graph, repeat `catalog` with the original bounds and `--dom` for views. Exit 1 can mean the graph is partial. A seed applies only to `check`. Preserve already verified steps when another search might lose a rare interaction.
 
 For example, given a default export in `toggle.bombadil.tsx` and a stale label after `press`, run these separately. A failure from the first command is expected.
 
@@ -24,11 +24,19 @@ Read stdout and stderr **before** running the test.
 
 - **0** means the search passed at that budget. Check coverage with `--require-action press` where appropriate. A passing search alone cannot demonstrate that a reported bug was fixed.
 - **1** means setup, execution or coverage failed. Check the first error, jsdom environment, JSX transform, action guards and project test discovery.
-- **2** means a finding. Require confirmation and inspect the actual `Wrote` path. Shrinking tries deleting steps while preserving the property and failure kind. The CLI confirms in fresh Vitest and, for `explore`, Chrome too. A divergent reduction may fall back to the original steps. For `Unconfirmed` or `No test written`, keep the artifacts and investigate shared signals, real timers, network or browser-only behavior. Do not claim a regression. Retry with `--max-shrinks 0` to isolate reduction issues.
+- **2** means a finding. Require confirmation and inspect the actual `Wrote` or `Appended to` path. Shrinking tries deleting steps while preserving the property and failure kind. The CLI confirms in fresh Vitest and, for `explore`, Chrome too. A divergent reduction may fall back to the original steps. A missing jsdom API can leave a Chrome-only finding in `replay/report.json`. Check the reported environment. For `Unconfirmed` or `No test written`, keep the artifacts and investigate shared signals, real timers, network or browser-only behavior. Do not claim a regression. Retry with `--max-shrinks 0` to isolate reduction issues.
 
 ## Preserve evidence and prove the test
 
-`--save` chooses a sibling `<name>.regression.test.ts`. Alternatively use `--write-test path/to/name.test.ts` for a new path. With neither flag, or when the destination exists, a confirmed run writes a `regression.ts` preview in the run directory. Never overwrite an existing test. A preview's import is relative to its location. For an already verified preview, preserve the replay body and adjust the scenario import in a new test, or rerun with a free destination.
+For a previous confirmed run, substitute the actual scenario and run directory. This writes a test after fresh confirmation, including Chrome for browser findings. Run it before fixing the bug. Use only a trusted local artifact.
+
+```sh
+pnpm exec preact-bombadil save toggle.bombadil.tsx --from .bombadil/run-EXAMPLE --title "toggle updates its label"
+```
+
+- A successful `save` command exits 0. Check the printed destination. Exit 1 means the command could not keep the case. A previously fixed trace may no longer reproduce. Do not undo the user's fix to force confirmation.
+- For a new search, `--save` groups distinct replays in a generated sibling `<name>.regression.test.ts`. Use `--title` for a behavior-specific name. Identical property and steps count as a duplicate even under a new title. Only `This replay is already saved` confirms a duplicate. Run the existing suite in that case. `Keeping existing test. Saving a preview instead.` means a path collision. The existing test might be unrelated. Preserve the entire generated file including formatting and footer comments. Edited files may get a separate sibling.
+- Use `--write-test path/to/name.test.ts` to create a separate test. With neither flag, or when the destination is occupied, check for a run-local `regression.ts` preview. Never overwrite an existing test. If the installed CLI lacks `save`, preserve the confirmed preview's replay body and adjust the scenario import for its new location.
 
 If only exact steps are available, import the original scenario in a focused test. Adapt this example to the recorded property and steps. For pure models use the Node environment.
 
@@ -42,6 +50,8 @@ test('toggle updates its label', async () => {
 });
 ```
 
-Require the test to go red for the **original reason** at the expected step. The `property` option requires that name to exist. Replay still checks all properties. An import error, missing property or different violation proves nothing. Keep the scenario alongside the test. If a fix is in scope, rerun the unchanged test and original search after the fix. For `InvalidStep` inspect the first unavailable action. If the fix intentionally prevents it, replay the reachable prefix and assert the guard or disabled control explicitly. Never swallow divergence.
+If two findings are already fixed, recover each property's name and ordered steps from its own confirmed preview or `finding.json`. Add two descriptively named tests in a separate hand-maintained file. Run both and report each observed result. Cite historical red evidence separately if available.
+
+For a live bug, require the test to go red for the **original reason** at the expected step. The `property` option requires that name to exist and its condition to hold at the final step. If skipped, examine the guard and pending requests before changing the test. Replay still checks all properties. An import error, missing property or different violation proves nothing. Keep the scenario alongside the test. If a fix is in scope, rerun the unchanged test and original search after the fix. For `InvalidStep` inspect the first unavailable action. If the fix intentionally prevents it, replay the reachable prefix and assert the guard or disabled control explicitly. Never swallow divergence.
 
 Report the exact paths, runner, seed if applicable, reduced steps, expected versus observed failure, and red/green results. Distinguish a manual Vitest replay from a browser-confirmed finding. If only a reproducer was requested, leave the production code untouched and state that the regression currently fails.

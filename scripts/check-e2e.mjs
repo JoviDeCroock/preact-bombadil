@@ -172,10 +172,10 @@ test('--save emits a sibling regression for a discovered model action and preser
 
 // Exercise the examples agents actually copy, including the independent assertion
 // that distinguishes a disconnected handler from a missed subscription.
-function skillExample(skill, language) {
+function skillExample(skill, language, index = 1) {
   const file = 'skills/preact-bombadil-' + skill + '/SKILL.md';
   const content = readFileSync(file, 'utf8');
-  const example = content.split('```' + language + '\n')[1]?.split('```')[0];
+  const example = content.split('```' + language + '\n')[index]?.split('```')[0];
   assert.ok(example, 'Missing ' + language + ' example in ' + file);
   return example;
 }
@@ -196,6 +196,18 @@ test('the model skill exercises both commands with the documented budget', t => 
     'add'
   );
   assert.equal(read('verification.json').actions, 50);
+});
+
+test('the model skill catches out-of-order responses with its named replay', t => {
+  const { scenario: path } = workspace(t, 'ts', 'models');
+  const scenario = path.replace('control.bombadil.ts', 'quote.bombadil.ts');
+  const replay = path.replace('control.bombadil.ts', 'quote.test.ts');
+  const source = skillExample('models', 'ts', 2);
+  writeFileSync(scenario, source);
+  writeFileSync(replay, skillExample('models', 'ts', 3));
+  run(0, vitest, 'run', replay);
+  writeFileSync(scenario, source.replace('if (id === latest) ', ''));
+  assert.match(run(1, vitest, 'run', replay), /Property "latestWins" failed/);
 });
 
 test('the view and replay skills detect stale output and a broken click independently', t => {
