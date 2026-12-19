@@ -1,6 +1,6 @@
 ---
 name: preact-bombadil-regressions
-description: Use when reproducing or shrinking a preact-bombadil failure, saving it as a Vitest regression, or diagnosing unconfirmed Bombadil traces, InvalidStep or --save output collisions.
+description: Use when reproducing or shrinking a preact-bombadil failure, saving it as a Vitest regression, or diagnosing unconfirmed Bombadil traces, InvalidStep, properties skipped at the final step or --save output collisions.
 ---
 
 # Keep a reproducible failure
@@ -52,6 +52,17 @@ test('toggle updates its label', async () => {
 
 If two findings are already fixed, recover each property's name and ordered steps from its own confirmed preview or `finding.json`. Add two descriptively named tests in a separate hand-maintained file. Run both and report each observed result. Cite historical red evidence separately if available.
 
-For a live bug, require the test to go red for the **original reason** at the expected step. The `property` option requires that name to exist and its condition to hold at the final step. If skipped, examine the guard and pending requests before changing the test. Replay still checks all properties. An import error, missing property or different violation proves nothing. Keep the scenario alongside the test. If a fix is in scope, rerun the unchanged test and original search after the fix. For `InvalidStep` inspect the first unavailable action. If the fix intentionally prevents it, replay the reachable prefix and assert the guard or disabled control explicitly. Never swallow divergence.
+For a live bug, require the test to go red for the **original reason** at the expected step. Replay checks all properties. An import error, missing property or different violation proves nothing. Keep the scenario alongside the test. If a fix is in scope, rerun the unchanged test and original search after the fix.
+
+## Diagnose a replay that stays red
+
+- **`InvalidStep`** means an action was unavailable. Inspect the first such step. If the fix intentionally prevents it, replay the reachable prefix in a focused test and assert the guard or disabled control explicitly. Never swallow divergence.
+- **`Property "…" was skipped at the final step`** means the named check's condition was false at the end. Earlier evaluations and campaign coverage cannot satisfy this replay. Keep the steps and `{ property }` intact while diagnosing it.
+
+For a skip, inspect the final action, the user's recorded choice, pending requests and the property guard. For example, after switching to USD and receiving the old EUR response, the fixed store correctly shows nothing. A guard requiring visible text now skips. In the scenario, guard on the recorded switch and a pending USD request, then assert that the display is blank. See `preact-bombadil-models` for both response orders.
+
+If the rule genuinely applies only after all replies, preserve the short trace as evidence. Add a separate replay that finishes the pending work and checks the final result. Test any required behavior during loading separately. Never drop the property name, return success on a skip or add an unrelated action to force a pass.
+
+After correcting a guard, rerun the same named replay. When a disposable pre-fix copy is available, check that it still fails for the original reason there and passes on the fix. If the check still skips, report the gap explicitly.
 
 Report the exact paths, runner, seed if applicable, reduced steps, expected versus observed failure, and red/green results. Distinguish a manual Vitest replay from a browser-confirmed finding. If only a reproducer was requested, leave the production code untouched and state that the regression currently fails.
