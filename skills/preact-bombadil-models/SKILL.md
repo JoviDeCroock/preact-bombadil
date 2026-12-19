@@ -1,6 +1,6 @@
 ---
 name: preact-bombadil-models
-description: Use when testing Preact Signals stores or createModel models with preact-bombadil in Node, including autoModel command discovery, input domains, fake fetch responses, async races and conditional property coverage.
+description: Use when testing Preact Signals stores or createModel models with preact-bombadil in Node, including autoModel command discovery, input domains, fake fetch responses, async races, virtual timers, polling, retries and conditional property coverage.
 ---
 
 # Exercise a Signals model
@@ -133,6 +133,12 @@ test('a late EUR response cannot replace USD', async () => {
 - For stale reads, set `capture: call => server.read(call.path)` with synchronous cloneable data. Each request gets an independent snapshot at send time. For a read-only API offer `respond: net.respond(call => Response.json(call.snapshot))` and `fail: net.respond(() => new Response(null, { status: 503 }))`. Model transport failure separately with `choose(net.lanes, lane => net.reject(lane))`.
 - The default lane is method plus pathname, oldest first. Split it by account or query using `lane` when order matters. To reorder within a lane use explicit pending IDs. Avoid putting request bodies or sensitive headers in step inputs.
 - Keep safety properties active during loading. For a post-load assertion use `whenSettled(m => m.net, m => m.model.rows.peek().length <= 10)`, or `when(predicate, check)` for a different condition. A skip is visible in coverage. Returning true while busy hides whether the check ever ran.
+
+## Control a poll or retry
+
+Prefer an injected `clock()` when the store takes timer dependencies. For code using global timers and `Date.now()`, import `clock` from `@preact-bombadil/signals` and create `const time = clock(scope, { install: true })` inside `create` **before** constructing the store. Return `{ time, model: ownModel(scope, new Store()) }` with explicit `defineModel` actions such as `poll: m.time.pending > 0 && (() => m.time.advance(5000))`. The clock starts at zero. Pass `now` for a fixed epoch when needed.
+
+Advance time in a separate action. An action waiting on its own virtual timer blocks the next step. Offer a response action for fetches started by the poll. Test boundaries with separate actions. Run `time.advance(4999)`, check that no retry has started, then run `time.advance(1)` and check for one retry. Never combine installed clocks with Vitest fake timers, concurrent scenarios or paired models in the same realm. Cleanup restores the original globals.
 
 ## Verify the behavior
 
