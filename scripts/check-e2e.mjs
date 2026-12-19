@@ -198,7 +198,7 @@ test('the model skill exercises both commands with the documented budget', t => 
   assert.equal(read('verification.json').actions, 50);
 });
 
-test('the model skill catches out-of-order responses with its named replay', t => {
+test('the model skill detects stale quotes and skipped final checks', t => {
   const { scenario: path } = workspace(t, 'ts', 'models');
   const scenario = path.replace('control.bombadil.ts', 'quote.bombadil.ts');
   const replay = path.replace('control.bombadil.ts', 'quote.test.ts');
@@ -206,8 +206,23 @@ test('the model skill catches out-of-order responses with its named replay', t =
   writeFileSync(scenario, source);
   writeFileSync(replay, skillExample('models', 'ts', 3));
   run(0, vitest, 'run', replay);
+  writeFileSync(scenario, source.replace("shown.value = '';", ''));
+  assert.match(run(1, vitest, 'run', replay), /Property "blankWhilePending" failed/);
   writeFileSync(scenario, source.replace('if (id === latest) ', ''));
-  assert.match(run(1, vitest, 'run', replay), /Property "latestWins" failed/);
+  const broken = run(1, vitest, 'run', replay);
+  assert.match(broken, /Property "blankWhilePending" failed/);
+  assert.match(broken, /Property "latestWins" failed/);
+
+  // A guard based on the symptom would skip the corrected behavior.
+  const pending = "m.switched && m.net.pendingIn('USD') > 0";
+  writeFileSync(
+    scenario,
+    source.replace(pending, pending + " && m.model.shown.peek() !== ''")
+  );
+  assert.match(
+    run(1, vitest, 'run', replay),
+    /Property "blankWhilePending" was skipped at the final step/
+  );
 });
 
 test('the view and replay skills detect stale output and a broken click independently', t => {

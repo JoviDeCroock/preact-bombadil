@@ -50,17 +50,26 @@ When the model awaits a request that another action must answer, returning that 
 
 For stores using global fetch, install `fakeFetch(scope, options)` from `@preact-bombadil/signals` inside `create(scope)` before constructing the model. Return the fake alongside the model. Scope cleanup restores fetch. For concurrent or paired fixtures use `install: false` and inject `net.fetch` into each instance. If the installed version only has `requests()`, inject its `send` as a dependency and resolve IDs explicitly.
 
-A wrapper hides nested methods from discovery. Use explicit actions and register nested disposable stores with `ownModel`. This `quote.bombadil.ts` starts two requests and checks which response wins.
+A wrapper hides nested methods from discovery. Use explicit actions and register nested disposable stores with `ownModel`. In `quote.bombadil.ts`, switching to USD should clear the old quote immediately. A late EUR response must leave the display blank while USD is pending and leave USD visible once it arrives.
+
+Record the user's choice in the fixture action (`switched`). Use that choice and the fake's pending requests to decide **when** to check. Read the store's output inside the assertion. A guard like `shown.peek() !== ''` would skip the check precisely when the fix correctly keeps the display blank.
 
 ```ts
 import { createModel, signal } from '@preact/signals-core';
-import { defineModel, fakeFetch, ownModel, whenSettled } from '@preact-bombadil/signals';
+import {
+  defineModel,
+  fakeFetch,
+  ownModel,
+  when,
+  whenSettled
+} from '@preact-bombadil/signals';
 
 const Store = createModel(() => {
   const shown = signal('');
   let latest = 0;
   async function load(currency: string) {
     const id = ++latest;
+    shown.value = '';
     const value = await (await fetch('/quote/' + currency)).text();
     if (id === latest) shown.value = value;
   }
@@ -84,6 +93,10 @@ export default defineModel({
     respond: m.net.respond(call => new Response(call.lane))
   }),
   properties: {
+    blankWhilePending: when(
+      m => m.switched && m.net.pendingIn('USD') > 0,
+      m => m.model.shown.peek() === ''
+    ),
     latestWins: whenSettled(
       m => m.net,
       m => m.model.shown.peek() === (m.switched ? 'USD' : 'EUR')
@@ -92,11 +105,23 @@ export default defineModel({
 });
 ```
 
-Prove the specific order in `quote.test.ts`. Aggregate hits can come from different attempts. Removing the generation check in a disposable copy should turn this test red.
+In `quote.test.ts`, first switch with EUR already visible. Then switch while EUR is pending and try both response orders. The first two traces end with USD pending, so `whenSettled` alone would miss the stale display. Naming a property requires it to run at the final step. In a disposable copy, removing the immediate clear should fail the first test. Removing the generation check should fail the other two.
 
 ```ts
 import { test } from 'vitest';
 import scenario from './quote.bombadil.js';
+
+test('switching clears a visible EUR quote immediately', async () => {
+  await scenario.replay([['respond', 'EUR'], 'switchToUSD'], {
+    property: 'blankWhilePending'
+  });
+});
+
+test('a stale response leaves the display blank while USD is pending', async () => {
+  await scenario.replay(['switchToUSD', ['respond', 'EUR']], {
+    property: 'blankWhilePending'
+  });
+});
 
 test('a late EUR response cannot replace USD', async () => {
   await scenario.replay(['switchToUSD', ['respond', 'USD'], ['respond', 'EUR']], {
@@ -115,6 +140,6 @@ test('a late EUR response cannot replace USD', async () => {
 pnpm exec preact-bombadil check stock.bombadil.ts --seed 12 --runs 5 --steps 10 --require-action add --require-action take
 ```
 
-Expect exit 0. Inspect `hits` in the printed run directory's `verification.json`. Without a CLI, import `check` from `@preact-bombadil/signals` and inspect the result of `await check(scenario, { seed: 12, runs: 5, steps: 10, requireActions: ['add', 'take'] })` inside a Vitest test. For conditional checks inspect `coverage[name]` in the same artifact. `--require-property name` requires at least one check, including setup. Confirm `afterAction > 0` for post-response checks and require the response action too. A missing required action is a coverage problem. Check the guard, domain and budget before drawing conclusions.
+Expect exit 0. Inspect `hits` in the printed run directory's `verification.json`. Without a CLI, import `check` from `@preact-bombadil/signals` and inspect the result of `await check(scenario, { seed: 12, runs: 5, steps: 10, requireActions: ['add', 'take'] })` inside a Vitest test. For conditional checks inspect `coverage[name]` in the same artifact. `--require-property name` requires at least one check, including setup. Check `afterAction` and response hits to assess exploration. They can come from different attempts. Use a named replay to prove the exact sequence. A missing required action is a coverage problem. Check the guard, domain and budget before drawing conclusions.
 
 For a sensitivity check, temporarily introduce an off-by-one in a disposable copy and verify the invariant fails. Never leave a deliberate bug in the app. Report commands, seed, exercised actions and limits. Exit 2 means a finding, possibly unconfirmed. Keep the original trace and verify it before saving a regression. Exit 1 means the run did not establish the property.
