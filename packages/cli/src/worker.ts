@@ -3,6 +3,7 @@ import {
   EnvironmentError,
   ScenarioError,
   type Step,
+  type PropertyCoverage,
   catalog,
   type CatalogOptions,
   confirm,
@@ -16,6 +17,7 @@ import type { Report } from './protocol.js';
 
 type Failure = NonNullable<Report['failure']>;
 interface Evidence {
+  coverage?: PropertyCoverage;
   hits?: Record<string, number>;
   seed?: number;
   run?: number;
@@ -26,8 +28,8 @@ function describe({ property, steps, message, kind }: Violation): Failure {
   return { property, steps, message, kind };
 }
 
-function evidence({ seed, run, original }: Violation | Unconfirmed): Evidence {
-  return { seed, run, original: original && describe(original) };
+function evidence({ seed, run, original, coverage }: Violation | Unconfirmed): Evidence {
+  return { seed, run, coverage, original: original && describe(original) };
 }
 
 export type Task =
@@ -65,10 +67,11 @@ export async function evaluate(scenario: Scenario, task: Task): Promise<Verdict>
             error.kind
           );
         } catch (replay) {
-          if (replay instanceof Unconfirmed) Object.assign(replay, { original: error });
+          if (replay instanceof Unconfirmed)
+            Object.assign(replay, { original: error, coverage: error.coverage });
           throw replay;
         }
-        Object.assign(failure, { original: error });
+        Object.assign(failure, { original: error, coverage: error.coverage });
       }
     } else if (task.kind === 'check') {
       try {

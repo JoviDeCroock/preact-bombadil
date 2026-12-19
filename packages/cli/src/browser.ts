@@ -1,4 +1,10 @@
-import { Violation, type Scenario, type Session, type Step } from '@preact-bombadil/core';
+import {
+  propertyTracker,
+  Violation,
+  type Scenario,
+  type Session,
+  type Step
+} from '@preact-bombadil/core';
 import type { Driver, Report } from './protocol.js';
 
 function actionName(step: Step) {
@@ -28,6 +34,7 @@ export async function install(
     presses: 0,
     offered: Object.create(null),
     hits: Object.create(null),
+    coverage: Object.create(null),
     phase: 'busy'
   };
   let session: Session;
@@ -228,7 +235,10 @@ export async function install(
     driver.weights = scenario.weights ?? {};
     // Signals can update a DOM binding in microtasks but defer useSignalEffect
     // to the next frame when a write lands outside act's scheduler.
+    const tracker = propertyTracker(scenario.properties);
+    report.coverage = tracker.coverage;
     session = await scenario.open({
+      onProperty: tracker.onProperty,
       beforeCheck:
         scenario.environment === 'jsdom'
           ? () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))

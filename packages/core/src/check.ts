@@ -1,3 +1,8 @@
+import {
+  propertyTracker,
+  requireProperties,
+  type PropertyCoverage
+} from './properties.js';
 import { type Step } from './actions.js';
 import { InvalidStep, Violation } from './errors.js';
 import { usingSession, type Scenario } from './scenario.js';
@@ -13,10 +18,12 @@ export interface CheckOptions {
   maxShrinks?: number;
   /** Fail if one of these actions was not exercised over the entire campaign. */
   requireActions?: readonly string[];
+  requireProperties?: readonly string[];
 }
 
 export class Unconfirmed extends Error {
   readonly name = 'Unconfirmed';
+  declare readonly coverage?: PropertyCoverage;
   declare readonly run?: number;
   declare readonly seed?: number;
   declare readonly original?: Violation;
@@ -142,6 +149,7 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
   const seed = count(options.seed ?? Math.floor(Math.random() * 2 ** 32), 'seed', 0);
   if (seed >= 2 ** 32) throw new RangeError('seed must be an unsigned 32-bit integer');
   const maxShrinks = count(options.maxShrinks ?? 200, 'maxShrinks', 0);
+  const { coverage, onProperty } = propertyTracker(scenario.properties);
   const hits = new Map<string, number>();
   let state = seed;
   let actions = 0;
@@ -163,7 +171,7 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
   for (let run = 1; run <= runs; run++) {
     try {
       await usingSession(
-        () => scenario.open(),
+        () => scenario.open({ onProperty }),
         async session => {
           for (let i = 0; i < steps; i++) {
             // First choose a name so a large input domain cannot starve the other actions.
@@ -198,10 +206,14 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
         );
       } catch (divergence) {
         if (divergence instanceof Unconfirmed)
-          Object.assign(divergence, { original: error });
+          Object.assign(divergence, { original: error, coverage });
         annotate(divergence, seed, run);
       }
-      Object.assign(failure, { original: error, hits: Object.fromEntries(hits) });
+      Object.assign(failure, {
+        original: error,
+        coverage,
+        hits: Object.fromEntries(hits)
+      });
       if (failure.steps.length < error.steps.length)
         failure.message += `\nReduced ${error.steps.length} actions to ${failure.steps.length}`;
       annotate(failure, seed, run);
@@ -212,5 +224,6 @@ export async function check(scenario: Scenario, options: CheckOptions = {}) {
   const missed = options.requireActions?.filter(action => !hits.has(action));
   if (missed?.length)
     throw new Error(`Seed ${seed} did not exercise: ${missed.join(', ')}`);
-  return { seed, runs, actions, hits: Object.fromEntries(hits) };
+  requireProperties(coverage, options.requireProperties);
+  return { seed, runs, actions, coverage, hits: Object.fromEntries(hits) };
 }

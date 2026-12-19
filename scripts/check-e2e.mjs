@@ -396,3 +396,27 @@ test('accepts native selects when Workers declarations change Element.remove()',
     scenario
   );
 });
+test('reports skipped properties and enforces coverage on check and catalog', t => {
+  const { scenario, check, catalog } = workspace(t, 'ts', 'models');
+  writeFileSync(
+    scenario,
+    `
+    import {defineModel,when} from '@preact-bombadil/signals';
+    export default defineModel({
+      create:()=>({ready:false}),
+      actions:m=>({go:!m.ready && (()=>{m.ready=true})}),
+      properties:{done:when(m=>m.ready,m=>m.ready),missed:when(()=>false,()=>false)}
+    });
+  `
+  );
+  const { read, log } = check(1, scenario, '--runs', '2', '--require-property', 'missed');
+  assert.match(log, /Property never checked: missed/);
+  assert.match(log, /Required properties were never checked: missed/);
+  assert.deepEqual(read('verification.json').coverage.done, {
+    checked: 2,
+    skipped: 2,
+    afterAction: 2
+  });
+  const result = catalog(0, scenario, '--require-property', 'done');
+  assert.equal(result.read('verification.json').coverage.missed.skipped, 2);
+});

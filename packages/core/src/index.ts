@@ -16,13 +16,21 @@ export {
 export {
   defineScenario,
   type Scope,
-  type Property,
   type Rules,
   type Definition,
   type Session,
   type Scenario
 } from './scenario.js';
 export { Violation, ScenarioError, InvalidStep, EnvironmentError } from './errors.js';
+export {
+  when,
+  whenSettled,
+  propertyTracker,
+  requireProperties,
+  type Property,
+  type PropertyCoverage,
+  type PropertyCounts
+} from './properties.js';
 export * from './check.js';
 export * from './catalog.js';
 export { requests, pendingRequests } from './requests.js';

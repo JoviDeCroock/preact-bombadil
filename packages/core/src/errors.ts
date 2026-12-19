@@ -1,3 +1,4 @@
+import type { PropertyCoverage } from './properties.js';
 import type { Step } from './actions.js';
 
 function location(steps: readonly Step[]) {
@@ -14,6 +15,7 @@ function location(steps: readonly Step[]) {
 export class Violation extends Error {
   readonly name = 'Violation';
   declare readonly run?: number;
+  declare readonly coverage?: PropertyCoverage;
   declare readonly hits?: Record<string, number>;
   declare readonly seed?: number;
   /** The unreduced observation from a seeded check, before any replay. */

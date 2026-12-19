@@ -1,8 +1,14 @@
 import type { Json, Step } from './actions.js';
 import { usingSession, type Scenario, type Session } from './scenario.js';
-import { ScenarioError } from './errors.js';
+import {
+  propertyTracker,
+  requireProperties,
+  type PropertyCoverage
+} from './properties.js';
+import { ScenarioError, Violation } from './errors.js';
 
 export interface CatalogOptions {
+  requireProperties?: readonly string[];
   maxStates?: number;
   maxTransitions?: number;
   maxDepth?: number;
@@ -15,6 +21,7 @@ export interface CatalogState<S extends Step> {
 }
 
 export interface Catalog<S extends Step> {
+  coverage: PropertyCoverage;
   states: CatalogState<S>[];
   transitions: { from: number; step: S; to: number }[];
   truncated: keyof CatalogOptions | null;
@@ -48,13 +55,29 @@ function key(state: CatalogState<Step>) {
  * reach the same observed state before it can serve as evidence for another edge. */
 export async function catalog<S extends Step>(
   scenario: Scenario<S>,
-  { maxStates = 100, maxTransitions = 500, maxDepth = 12 }: CatalogOptions = {}
+  options: CatalogOptions = {}
+): Promise<Catalog<S>> {
+  const tracker = propertyTracker(scenario.properties);
+  try {
+    const graph = await walk(scenario, options, tracker);
+    if (!graph.truncated) requireProperties(graph.coverage, options.requireProperties);
+    return graph;
+  } catch (error) {
+    if (error instanceof Violation) Object.assign(error, { coverage: tracker.coverage });
+    throw error;
+  }
+}
+
+async function walk<S extends Step>(
+  scenario: Scenario<S>,
+  { maxStates = 100, maxTransitions = 500, maxDepth = 12 }: CatalogOptions,
+  { coverage, onProperty }: ReturnType<typeof propertyTracker>
 ): Promise<Catalog<S>> {
   for (const [name, value] of Object.entries({ maxStates, maxTransitions, maxDepth })) {
     if (!Number.isSafeInteger(value) || value < (name === 'maxStates' ? 1 : 0))
       throw new RangeError('Invalid ' + name);
   }
-  const result: Catalog<S> = { states: [], transitions: [], truncated: null };
+  const result: Catalog<S> = { states: [], transitions: [], truncated: null, coverage };
   const { states, transitions } = result;
   const ids = new Map<string, number>();
   const parents: number[] = [];
@@ -66,7 +89,7 @@ export async function catalog<S extends Step>(
     return id;
   }
   await usingSession(
-    () => scenario.open(),
+    () => scenario.open({ onProperty }),
     async session => {
       add(read<S>(session, []), -1);
     }
@@ -83,7 +106,13 @@ export async function catalog<S extends Step>(
       if (transitions.length >= maxTransitions)
         return { ...result, truncated: 'maxTransitions' };
       await usingSession(
-        () => scenario.open(),
+        // Count each outgoing edge once, excluding the prefix replay used to reach it.
+        () =>
+          scenario.open({
+            onProperty(name, checked, step) {
+              if (step === current.steps.length + 1) onProperty(name, checked, step);
+            }
+          }),
         async session => {
           for (const [index, id] of prefix.entries()) {
             const expected = states[id]!;

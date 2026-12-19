@@ -356,3 +356,33 @@ test('checks a direct Signals binding and a frame-deferred popover together', t 
   const report = read('report.json');
   assert.ok(report.hits.toggle > 2, JSON.stringify(report));
 });
+test('tracks a conditional property across native clicks and controlled fetch replies in Chrome', t => {
+  const { scenario, explore } = workspace(t);
+  writeFileSync(
+    scenario,
+    `
+    import {defineComponent,fakeFetch,whenSettled} from 'preact-bombadil';
+    export default defineComponent({
+      props:scope=>({net:fakeFetch(scope),state:{done:true}}),
+      render:({state})=><button onClick={()=>{
+        state.done=false;
+        void fetch('/stock?q=1').then(r=>r.json()).then(data=>{state.done=data.ok});
+      }}>Load</button>,
+      actions:({props:{net},root,click})=>({
+        load:!net.pending.length&&click(root.firstChild),
+        respond:net.respond(()=>Response.json({ok:true}))
+      }),
+      properties:{done:whenSettled(c=>c.props.net,c=>c.props.state.done)}
+    });
+  `
+  );
+  const { read, log } = explore(0, '10s');
+  const { coverage, hits } = read('report.json');
+  assert.ok(hits.respond > 0);
+  assert.deepEqual(coverage.done, {
+    checked: 1 + hits.respond,
+    afterAction: hits.respond,
+    skipped: hits.load
+  });
+  assert.match(log, /Properties: done=\d+ checked, \d+ skipped/);
+});

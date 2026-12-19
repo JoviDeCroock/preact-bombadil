@@ -4,7 +4,11 @@ import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runVitest, writeRegression, savePath } from './regression.js';
 import { explore, confirmInBrowser, minimizeInBrowser } from './explore.js';
-import type { Scenario } from '@preact-bombadil/core';
+import {
+  requireProperties,
+  type PropertyCoverage,
+  type Scenario
+} from '@preact-bombadil/core';
 import type { Task } from './worker.js';
 import type { Report } from './protocol.js';
 
@@ -16,6 +20,7 @@ const help = `Usage:
 Use --save for a sibling <name>.regression.test.ts or --write-test <path.test.ts>.
 All modes support --out <artifact-directory>. Existing tests are never overwritten.
 Use --require-action <name> repeatedly to require key interactions for a pass.
+Use --require-property <name> repeatedly to require at least one evaluation.
 Use --max-shrinks <count> to limit reduction attempts (default 200, 0 to skip).
 By default, verified failures produce a regression.ts preview in the run directory.
 Exit codes: 0 passed, 1 incomplete search or execution error, 2 property violated.`;
@@ -34,6 +39,24 @@ function printHits(hits: Record<string, number>) {
         .map(([name, n]) => name + '=' + n)
         .join(', ')
   );
+}
+
+function printProperties(coverage: PropertyCoverage) {
+  const counts = Object.entries(coverage);
+  if (!counts.length) return;
+  console.log(
+    'Properties: ' +
+      counts
+        .map(
+          ([name, c]) => name + '=' + c.checked + ' checked, ' + c.skipped + ' skipped'
+        )
+        .join(' · ')
+  );
+  for (const [name, c] of counts) {
+    if (c.skipped && !c.checked) console.warn('Property never checked: ' + name);
+    else if (c.skipped && !c.afterAction)
+      console.warn('Property checked only at setup: ' + name);
+  }
 }
 
 async function reproduce(
@@ -75,6 +98,7 @@ async function main() {
       'max-depth': { type: 'string' },
       'max-states': { type: 'string' },
       'max-transitions': { type: 'string' },
+      'require-property': { type: 'string', multiple: true },
       'require-action': { type: 'string', multiple: true },
       headed: { type: 'boolean' },
       dom: { type: 'boolean' },
@@ -105,7 +129,8 @@ async function main() {
   const maxShrinks = numeric(values['max-shrinks']);
   if (values.save && values['write-test'] !== undefined)
     throw new Error('Choose either --save or --write-test <path.test.ts>.');
-  function requireCoverage(hits: Record<string, number>) {
+  function requireCoverage(hits: Record<string, number>, coverage: PropertyCoverage) {
+    requireProperties(coverage, values['require-property']);
     const missed = values['require-action']?.filter(
       name => !Object.hasOwn(hits, name) || !hits[name]
     );
@@ -128,8 +153,9 @@ async function main() {
       headed: !!values.headed
     });
     printHits(report.hits);
+    printProperties(report.coverage);
     if (!report.failure) {
-      requireCoverage(report.hits);
+      requireCoverage(report.hits, report.coverage);
       return console.log('No property violations found.');
     }
     environment = report.replayEnvironment;
@@ -162,6 +188,7 @@ async function main() {
     console.log(`Checking ${file} in ${environment}. Artifacts in ${dir}`);
   }
   const verdict = await runVitest(dir, file, environment, task);
+  if ('coverage' in verdict && verdict.coverage) printProperties(verdict.coverage);
   if (verdict.status === 'catalog') {
     const { states, transitions, truncated } = verdict;
     console.log(
@@ -179,12 +206,12 @@ async function main() {
       hits[name] = (hits[name] ?? 0) + 1;
     }
     printHits(hits);
-    requireCoverage(hits);
+    requireCoverage(hits, verdict.coverage);
     return;
   }
   if (verdict.status === 'passed') {
     printHits(verdict.hits);
-    requireCoverage(verdict.hits);
+    requireCoverage(verdict.hits, verdict.coverage);
     const { runs, actions, seed } = verdict;
     return console.log(
       `Passed ${runs} run${runs === 1 ? '' : 's'} and ${actions} action${actions === 1 ? '' : 's'} with seed ${seed}.`

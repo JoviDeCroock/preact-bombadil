@@ -1,3 +1,9 @@
+import {
+  skipped,
+  GuardError,
+  type Property,
+  type PropertyObserver
+} from './properties.js';
 import { trackRequests } from './requests.js';
 import {
   Violation,
@@ -27,7 +33,10 @@ export interface Scope {
   onCleanup(dispose: () => Awaitable<unknown>): void;
 }
 
-export type Property<T> = (context: T) => Awaitable<boolean | string>;
+interface SessionOptions {
+  beforeCheck?: () => Promise<void>;
+  onProperty?: PropertyObserver;
+}
 
 export interface Rules<T, A extends ActionMap = ActionMap> {
   /** Deterministic state projection for cataloguing or comparing independent fixtures. */
@@ -62,7 +71,7 @@ export interface Scenario<S extends Step = Step> {
   readonly weights?: Readonly<Record<string, number>>;
   readonly properties: readonly string[];
   /** Drivers may wait for host work after the fixture settles, before each property pass. */
-  open(options?: { beforeCheck?: () => Promise<void> }): Promise<Session>;
+  open(options?: SessionOptions): Promise<Session>;
   replay(steps: readonly S[], options?: { property?: string }): Promise<void>;
 }
 
@@ -100,8 +109,9 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
   properties.push(noActionErrors);
 
   async function open({
-    beforeCheck
-  }: { beforeCheck?: () => Promise<void> } = {}): Promise<Session> {
+    beforeCheck,
+    onProperty
+  }: SessionOptions = {}): Promise<Session> {
     const cleanup: Array<() => Awaitable<unknown>> = [];
     let closed = false;
     let busy = false;
@@ -189,12 +199,20 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
           try {
             result = await check(context);
           } catch (error) {
+            if (error instanceof GuardError)
+              throw new ScenarioError(
+                'Condition for ' + JSON.stringify(name),
+                steps.slice(),
+                error.cause
+              );
+            onProperty?.(name, true, steps.length);
             const type = error instanceof Error ? error.name : typeof error;
             throw new Violation(name, steps.slice(), String(error), 'throw:' + type, {
               cause: error
             });
           }
-          if (result === true) continue;
+          onProperty?.(name, result !== skipped, steps.length);
+          if (result === true || result === skipped) continue;
           if (result === false || typeof result === 'string') {
             throw new Violation(name, steps.slice(), result || undefined);
           }
@@ -291,9 +309,27 @@ export function defineScenario<T, A extends ActionMap = ActionMap>(
       if (options.property !== undefined && !properties.includes(options.property)) {
         throw new Error(`Missing regression property "${options.property}"`);
       }
-      await usingSession(open, async session => {
-        for (const step of steps) await session.step(step);
-      });
+      const target = options.property;
+      await usingSession(
+        () =>
+          open({
+            onProperty(name, checked, index) {
+              if (target === name && index === steps.length && !checked)
+                throw new ScenarioError(
+                  'Regression',
+                  steps,
+                  new Error(
+                    'Property ' +
+                      JSON.stringify(name) +
+                      ' was skipped at the final step. Check its condition and the recorded steps.'
+                  )
+                );
+            }
+          }),
+        async session => {
+          for (const step of steps) await session.step(step);
+        }
+      );
     }
   };
 }

@@ -1,4 +1,4 @@
-import type { Scenario, Step } from '@preact-bombadil/core';
+import type { Scenario, Step, PropertyCoverage } from '@preact-bombadil/core';
 
 export interface Report {
   protocol: 'preact-bombadil/1';
@@ -9,6 +9,7 @@ export interface Report {
   presses: number;
   offered: Record<string, number>;
   hits: Record<string, number>;
+  coverage: PropertyCoverage;
   phase: 'busy' | 'ready' | 'failed' | 'error';
   failure?: { kind: string; property: string; steps: readonly Step[]; message: string };
   error?: string;
