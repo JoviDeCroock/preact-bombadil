@@ -128,6 +128,21 @@ Start a refresh, mark a message as read, switch folders twice, then deliver the 
 pnpm bombadil check examples/models/inbox.bombadil.ts --seed 12 --runs 5 --steps 18
 ```
 
+For code that calls `fetch`, [the quote scenario](examples/models/quote.bombadil.ts) lets the runner decide when each currency's response arrives. Try the broken version first.
+
+```sh
+pnpm bombadil check examples/models/quote-bug.bombadil.ts --seed 12 --runs 4 --steps 20
+```
+
+With this seed, the user switches to USD and the older EUR response arrives. The property fails with `Showing EUR for USD` in two actions. The [fixed version](examples/models/quote.test.ts) also checks the reverse delivery order, where USD arrives first. Require the search to reach the conditional property at least once.
+
+```sh
+pnpm bombadil check examples/models/quote.bombadil.ts --seed 12 --runs 4 --steps 20 \
+  --require-action respond --require-property selectedCurrency
+```
+
+See [controlling fetch](docs/scenarios.md#control-fetch) for send-time snapshots and failed requests. You can [save a confirmed trace](docs/running.md#keep-several-cases-for-one-scenario) from a previous run and give it a descriptive test name.
+
 ## More properties to try
 
 | Property                                                                 | Example                                                             |

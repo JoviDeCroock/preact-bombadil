@@ -63,6 +63,59 @@ Use `callback<[number]>()` as a prop to record calls for a property. A handler s
 
 Create a fresh `clock()` in the fixture and pass its `setTimeout` and `clearTimeout` to the application as dependencies. Offer an action like `expire: time.pending > 0 && (() => time.advance(4000))` to dismiss a four-second toast immediately. The clock starts at `time.now === 0` and drains promise work between callbacks. It works in Vitest and Chrome. Global timers, animation frames and `Date.now()` keep using host time.
 
+## Control fetch
+
+For code that calls `fetch`, create a fresh `fakeFetch(scope)` inside `defineModel.create` or `defineComponent.props`, before starting the store or mounting the view. Import the helper from `@preact-bombadil/signals` or `preact-bombadil`. It replaces global fetch during the fixture and restores it on cleanup. For concurrent fixtures and paired models use `install: false` and inject each fixture's `net.fetch` into its store.
+
+The [quote example](../examples/models/quote.bombadil.ts) switches currencies while a price is loading. This setup separates USD from EUR and remembers what the server saw when the request started.
+
+```ts
+const net = fakeFetch(scope, {
+  lane: call => call.url.searchParams.get('currency')!,
+  capture: call => ({ currency: call.url.searchParams.get('currency') })
+});
+```
+
+Expose `net` in the fixture. For nested disposable stores return `{ net, store: ownModel(scope, new Store()) }`. Start requests without awaiting the pending response in the same action. Build response choices on every step.
+
+```ts
+actions: ({ net }) => ({
+  respond: net.respond(call => Response.json(call.snapshot)),
+  unavailable: net.respond(() => new Response(null, { status: 503 })),
+  offline: choose(net.lanes, lane => net.reject(lane))
+});
+```
+
+An HTTP error resolves fetch with a response. A transport failure rejects the promise. Exercise the paths your application handles. A request aborted via its signal rejects and leaves the queue.
+
+- `baseURL` defaults to `http://localhost/` for relative paths. Calls expose `method`, `url`, `path` including the query, `headers` and `request`. For a POST body, use `await call.request.clone().json()` inside an async response handler.
+- `capture` runs synchronously and the helper takes a structured clone of its result. For mutable server data, return the value at send time. An overlapping edit cannot change that snapshot.
+- A lane groups requests by method and pathname by default. A custom lane must be a nonempty string. `net.respond` offers one choice per lane and answers its oldest request. Keep lanes stable and free of private data because they appear in traces.
+- Inspect `net.pending` for entries with `id` and `input`, or use `net.oldest(lane)` and `net.pendingIn(lane)`. Pass a lane or numeric ID to `net.json(target, body, init?)`, `net.resolve(target, response)` or `net.reject(target, reason?)`. Use IDs to reorder replies within a lane.
+- Only calls through the fake are queued. Inject it explicitly for code that captured a fetch reference at import time. Other network clients need their own fakes.
+
+## Check a property only when it applies
+
+Keep invariants such as “never show another account's data” active during loading. For a rule that requires a result, declare the condition so skips are counted.
+
+```ts
+properties: {
+  stopsLoading: whenSettled(m => m.net, m => !m.store.loading.peek()),
+  selectedCurrency: when(
+    m => !m.store.loading.peek() && m.store.displayed.peek() !== null,
+    m => m.store.displayed.peek() === m.store.currency.peek()
+  )
+}
+```
+
+`when` takes a synchronous boolean guard. `whenSettled` tests whether one `requests()` or `fakeFetch()` queue is empty at that observation. It never waits for the next action. Use [property coverage](running.md#check-which-properties-ran) to see how often a check ran. To prove a specific order, replay the sequence and require the property on the final step.
+
+```ts
+await quote.replay(['switchCurrency', ['respond', 'USD'], ['respond', 'EUR']], {
+  property: 'selectedCurrency'
+});
+```
+
 ## Explore request order without timers
 
 Inject `requests<Input, Output>()` in place of a network dependency. Its `send` function returns a promise. Each pending request has a stable ID and input. Expose responses and rejections as actions and cap the number of pending requests.

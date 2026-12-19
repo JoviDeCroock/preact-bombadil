@@ -16,7 +16,7 @@ Run commands from the workspace root after `pnpm install --frozen-lockfile` and 
 
 The CLI prints per-action hit counts. Give a short-lived action more chances with a scenario option such as `weights: { pick: 5 }`. Both `check` and `explore` use positive integer weights on available names, then select an input within the chosen name. Other names have weight one. Use `--require-action pick` when exercising that action is essential.
 
-In code, `await check(scenario, { seed: 12, runs: 50, steps: 20 })` returns `{ seed, runs, actions, hits }`. A run with no available actions can terminate early. A campaign that executes zero actions raises an error. Add `requireActions: ['remove', 'updatePrice']` to require coverage of specific actions across the whole campaign. Set `maxShrinks` to bound the number of candidate replays, with a default of 200.
+In code, `await check(scenario, { seed: 12, runs: 50, steps: 20 })` returns `{ seed, runs, actions, hits, coverage }`. A run with no available actions can terminate early. A campaign that executes zero actions raises an error. Add `requireActions: ['remove', 'updatePrice']` to require coverage of specific actions across the whole campaign. Set `maxShrinks` to bound the number of candidate replays, with a default of 200.
 
 `explore` bundles the fixture with esbuild and runs [Bombadil](https://antithesishq.github.io/bombadil/) against a local file in Chrome. It defaults to 10 seconds, headless. Declared click actions use native, hit-tested browser input. The driver can scroll a target into view. Commands such as prop changes, request resolution and calls to `user.keyboard` run inside the page. A browser run reports how many native clicks it performed and warns about offered action names that it never exercised.
 
@@ -35,6 +35,20 @@ pnpm bombadil check examples/models/cart.bombadil.ts --seed 12 \
   --require-action remove --require-action updatePrice
 ```
 
+## Check which properties ran
+
+Use `--require-property selectedCurrency` with `check`, `catalog` or `explore`. Repeat the flag for multiple properties or set `requireProperties: ['selectedCurrency']` in code. A passing search must have evaluated each named property at least once. An unknown or always-skipped name fails the coverage requirement. A violation still takes priority.
+
+The CLI reports property counts and warns about checks that never ran or ran only at setup. Inspect `coverage` in `verification.json` for Vitest or `report.json` for Chrome. Counts exclude shrinking, confirmation and the implicit action error check. Catalog counts the initial state and each explored edge once, excluding repeated prefixes.
+
+| Field         | Meaning                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| `checked`     | Evaluations including setup and failing checks                                                          |
+| `skipped`     | Observations where a [property condition](scenarios.md#check-a-property-only-when-it-applies) was false |
+| `afterAction` | Evaluations after an action, a subset of `checked`                                                      |
+
+An empty queue at setup can satisfy `--require-property`. Check `afterAction` for later evaluations. Even a response hit and a checked property can come from different attempts. Use a named replay to verify a particular sequence.
+
 ## Turn a finding into a regression
 
 All commands accept `--out <directory>`. Use `--save` to write a confirmed finding beside the scenario as `<name>.regression.test.ts`, or `--write-test <path.test.ts>` to choose another path. For example, this deliberately failing model produces a Node test.
@@ -48,9 +62,27 @@ pnpm exec vitest run examples/models/cart-bug.test.ts
 1. The runner records action names and concrete JSON inputs up to the first failing property.
 2. The reducer tries deleting chunks of actions. It only accepts a candidate that still fails the same property with the same failure kind. While searching, the reducer skips steps that have become unavailable, such as a response after a deleted request. It strictly replays the resulting sequence. A different property or a switch from returning false to throwing disqualifies a candidate.
 3. The CLI repeats the candidate in a fresh Vitest process. For a browser finding, it also drives those steps again in a fresh Chrome session. If the shorter trace diverges, it tries the original steps from the seeded run or browser.
-4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. Renaming or removing the original property makes the test fail explicitly. If a fix disables or removes a control, the recorded interaction can become impossible. Replay raises `InvalidStep` in that case. Replace the impossible step with a check that the control is disabled or absent.
+4. A confirmed interaction becomes a small Vitest test. It imports the scenario, replays its actions and checks all properties. The named property must exist and run at the final step. Renaming, removing or skipping it makes the test fail explicitly. If a fix disables or removes a control, the recorded interaction can become impossible. Replay raises `InvalidStep` in that case. Replace the impossible step with a check that the control is disabled or absent.
 
-By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. The CLI uses a locally installed oxfmt or Prettier. Existing files are preserved. For a different finding, `--save` adds a property name and trace hash to the sibling filename. Repeated findings and occupied `--write-test` paths fall back to a preview. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
+By default, the CLI writes a `regression.ts` preview in the run directory. Use `--write-test` to give the test a discoverable filename and the correct relative import for its final location. The CLI uses a locally installed oxfmt or Prettier. It leaves occupied paths untouched and writes a preview instead. If replay cannot reproduce the finding, the CLI keeps the evidence and skips test generation.
+
+## Keep several cases for one scenario
+
+Add `--save` during a search to create a suite beside the scenario. The CLI names each test from its property and actions. Use `--title` to describe the behavior in your own words.
+
+Already have a confirmed run? Before fixing the bug, substitute its actual run directory below. The `save` command reads `finding.json` and rechecks the exact steps in fresh Vitest and, for a browser finding, Chrome. It does not repeat the search.
+
+```sh
+pnpm bombadil save examples/models/quote-bug.bombadil.ts \
+  --from .bombadil/run-EXAMPLE --title "switching to USD ignores a late EUR quote"
+pnpm exec vitest run examples/models/quote-bug.regression.test.ts
+```
+
+- Distinct traces append to an intact generated suite for the same scenario and environment. The same property and steps count as a duplicate even with a new title. If you see `This replay is already saved`, run the existing suite.
+- Keep generated footer comments and formatting intact to allow appends. For edited or older files, the CLI tries a separate sibling with a property name and trace hash. On a collision, inspect the run-local preview and choose a fresh path with `--write-test`.
+- Use only trusted run artifacts. If a fix has already landed, `save` will refuse a trace that no longer fails. You can still adapt the confirmed preview into a hand-maintained test and verify the fixed behavior.
+
+The `save` command exits 0 for a saved or duplicate case and 1 if it cannot confirm or save it. Search commands keep their own exit codes even with `--save`.
 
 | Exit code | Meaning                                                                               |
 | --------- | ------------------------------------------------------------------------------------- |
@@ -69,6 +101,7 @@ Each CLI invocation uses a new directory under `.bombadil/` or the path passed t
 | `report.json`, `trace.bin`, `bombadil.log` | Original browser report, Bombadil recording and driver log                                        |
 | `replay/report.json`                       | Independent Chrome replay of the reduced trace                                                    |
 | `original/`                                | Confirmation and replay evidence when the full trace was needed                                   |
+| `finding.json`                             | Confirmed scenario, environment, property, failure kind and steps used by `save`                  |
 | `regression.ts`                            | Reviewable preview when no new test path was used                                                 |
 
 ## Current limits
