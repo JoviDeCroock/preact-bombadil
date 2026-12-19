@@ -74,42 +74,6 @@ await toast.replay([['advance', 3999], 'replace', ['advance', 1], ['advance', 39
 - Timer handles are numbers. Use function callbacks and avoid Node-specific handle methods. Code that captured a timer before setup, animation frames, `performance.now()` and the runner's timeouts still use host time.
 - The fixture clears pending timers and restores globals on cleanup, including failed attempts. Use one installation at a time. Avoid combining it with Vitest fake timers, concurrent scenarios or paired models. For paired models inject one clock per store.
 
-## Simulate dialog and popover state in jsdom
-
-Use `installDomShims` from `preact-bombadil` when testing how a component responds to explicit opens and closes. Call it in `props` before the first render. Chrome keeps its native APIs.
-
-```tsx
-import { defineComponent, installDomShims } from 'preact-bombadil';
-
-export default defineComponent({
-  props(scope) {
-    installDomShims(scope, { popover: false });
-    return { events: { requested: 0, closed: 0 } };
-  },
-  render: ({ events }) => <dialog onClose={() => events.closed++}>Confirm</dialog>,
-  actions: ({ root, props }) => {
-    const dialog = root.querySelector('dialog')!;
-    return {
-      open: !dialog.open && (() => dialog.showModal()),
-      close:
-        dialog.open &&
-        (() => {
-          props.events.requested++;
-          dialog.close();
-          dialog.close();
-        })
-    };
-  },
-  properties: { oneClose: ({ props }) => props.events.closed === props.events.requested }
-});
-```
-
-Omit the options for both families or pass `{ dialog: false }` for popovers alone. Each family installs only when all three methods are absent. A partial polyfill may still leave gaps. Run these fixtures sequentially in one document. Cleanup restores the prototypes and removes temporary styles.
-
-- Dialogs support `show()`, `showModal()`, `close(value?)`, `open`, `returnValue` and a deferred `close` event. Closing an already closed dialog does nothing.
-- Manual popovers support `showPopover()`, `hidePopover()`, `togglePopover()`, `beforetoggle` and deferred `toggle` events. Use the standalone selector in `panel.matches(':popover-open')` or `root.querySelector(':popover-open')`. Compound selectors and CSS pseudo-class rules are outside the shim. The shim uses a temporary data attribute on open panels.
-- Use `explore` in Chrome to test focus, modal blocking, automatic dismissal, trusted Escape presses and user activation. A replay that calls `dialog.close()` directly can test the component's reaction to a close event. It cannot establish that the browser would have closed the dialog.
-
 ## Control fetch
 
 For code that calls `fetch`, create a fresh `fakeFetch(scope)` inside `defineModel.create` or `defineComponent.props`, before starting the store or mounting the view. Import the helper from `@preact-bombadil/signals` or `preact-bombadil`. It replaces global fetch during the fixture and restores it on cleanup. For concurrent fixtures and paired models use `install: false` and inject each fixture's `net.fetch` into its store.

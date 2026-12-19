@@ -409,39 +409,3 @@ test('native clicks and an installed clock reproduce a timeout failure in Chrome
   assert.deepEqual(read('replay/report.json').failure.steps, ['show', 'expire']);
   assert.equal(read('confirmation/verification.json').failure.property, 'stillVisible');
 });
-
-test('opt-in shims preserve Chrome APIs and permit explicit dialog replay in jsdom', t => {
-  const { scenario, explore } = workspace(t);
-  writeFileSync(
-    scenario,
-    `
-    import {defineComponent,installDomShims} from 'preact-bombadil';
-    const modal = HTMLDialogElement.prototype.showModal;
-    const show = HTMLElement.prototype.showPopover;
-    const matches = Element.prototype.matches;
-    export default defineComponent({
-      props(scope) {
-        installDomShims(scope);
-        if (modal && show && (HTMLDialogElement.prototype.showModal !== modal ||
-            HTMLElement.prototype.showPopover !== show || Element.prototype.matches !== matches))
-          throw Error('Replaced a native API');
-        return {opened:false};
-      },
-      render:()=> <dialog><div popover="manual">Details</div></dialog>,
-      actions:({root,props})=>{
-        const dialog=root.firstChild;
-        return props.opened ? {close:()=>dialog.close()} : {open:()=>{
-          dialog.showModal();
-          dialog.firstChild.showPopover();
-          if (!dialog.firstChild.matches(':popover-open')) throw Error('Could not open panel');
-          props.opened=true;
-        }};
-      },
-      properties:{staysOpen:({root,props})=>!props.opened || root.firstChild.open}
-    });
-  `
-  );
-  const { read } = explore();
-  assert.equal(read('confirmation/verification.json').failure.property, 'staysOpen');
-  assert.deepEqual(read('replay/report.json').failure.steps, ['open', 'close']);
-});

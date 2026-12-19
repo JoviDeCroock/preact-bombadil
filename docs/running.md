@@ -22,7 +22,7 @@ In code, `await check(scenario, { seed: 12, runs: 50, steps: 20 })` returns `{ s
 
 For a dialog, offer `dismiss: dialog.open && press('Escape')` using the fixture's `press` helper. Chrome sends a real key press to the focused element. Other supported keys are Tab, the arrow keys, Home and End. Offer each key at most once per state. In Vitest, `press` uses Testing Library. Scripted `user.keyboard('{Escape}')` events in Chrome do not trigger native dialog dismissal.
 
-Some jsdom versions lack dialog and popover methods. For explicit opens and closes, opt into [fixture-scoped DOM shims](scenarios.md#simulate-dialog-and-popover-state-in-jsdom). Without a shim, a recognized missing API in `check --dom` exits 1 with a hint. When this blocks confirmation of a Chrome finding, the CLI reduces and replays the trace in Chrome and keeps the browser evidence without emitting a Vitest test. Each candidate starts a new browser session. Limit attempts with `--max-shrinks` or use zero to replay the original only.
+Some jsdom versions lack dialog and popover methods. A recognized missing API in `check --dom` exits 1 with a polyfill hint. When this blocks confirmation of a Chrome finding, the CLI reduces and replays the trace in Chrome and keeps the browser evidence without emitting a Vitest test. Each candidate starts a new browser session. Limit attempts with `--max-shrinks` or use zero to replay the original only.
 
 Chrome checks components after the [next animation frame](automatic.md#keep-the-live-tree-mounted). Timed exploration stops offering new actions during the last 250 ms to let the final action settle and the driver capture the result. A run that still ends mid-action exits 1.
 
